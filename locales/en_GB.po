@@ -2,12 +2,14 @@
 # Copyright (C) 2024-2026 DVBNL
 # This file is distributed under the same license as the Notifier plugin.
 #
-
-msgid "Notifier - In-app notifications"
-msgstr "Notifier - In-app notifications"
-
-msgid "Notifier"
-msgstr "Notifier"
+msgid ""
+msgstr ""
+"Project-Id-Version: notifier\n"
+"Language: en_GB\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
 msgid "Notifications"
 msgstr "Notifications"
@@ -45,9 +47,6 @@ msgstr "New project task concerning you"
 msgid "Project task updated"
 msgstr "Project task updated"
 
-msgid "New comment"
-msgstr "New comment"
-
 msgid "New task"
 msgstr "New task"
 
@@ -69,17 +68,11 @@ msgstr "You're all caught up."
 msgid "All"
 msgstr "All"
 
-msgid "Unread"
-msgstr "Unread"
-
 msgid "Settings"
 msgstr "Settings"
 
 msgid "Notification preferences"
 msgstr "Notification preferences"
-
-msgid "Choose which updates you want to receive. Direct updates are about items assigned to you; group updates are about items assigned to one of your groups."
-msgstr "Choose which updates you want to receive. Direct updates are about items assigned to you; group updates are about items assigned to one of your groups."
 
 msgid "Assigned to me"
 msgstr "Assigned to me"
@@ -120,7 +113,7 @@ msgstr "Show all updates"
 msgid "Hide updates"
 msgstr "Hide updates"
 
-msgid "Notificar movimentações em chamados que tenho acesso"
+msgid "Notify activity on tickets I have access to"
 msgstr "Notify activity on tickets I have access to"
 
 msgid "New followup"
@@ -141,37 +134,34 @@ msgstr "Description updated"
 msgid "Multiple changes"
 msgstr "Multiple changes"
 
-msgid "Estilo de mensagem de atualização"
+msgid "Update message style"
 msgstr "Update message style"
 
-msgid "Mensagem prioritária"
+msgid "Priority message"
 msgstr "Priority message"
 
-msgid "Mensagens combinadas"
+msgid "Combined messages"
 msgstr "Combined messages"
 
-msgid "Múltiplas alterações"
-msgstr "Multiple changes"
-
-msgid "Encerrados"
+msgid "Ended"
 msgstr "Ended"
 
-msgid "Mostrar chamados resolvidos"
+msgid "Show resolved tickets"
 msgstr "Show resolved tickets"
 
-msgid "Mostrar chamados fechados"
+msgid "Show closed tickets"
 msgstr "Show closed tickets"
 
-msgid "Exibição de encerrados"
+msgid "Ended tickets display"
 msgstr "Ended tickets display"
 
-msgid "Separados (Resolvidos | Fechados)"
+msgid "Separate (Resolved | Closed)"
 msgstr "Separate (Resolved | Closed)"
 
-msgid "Unificados (Encerrados)"
+msgid "Unified (Ended)"
 msgstr "Unified (Ended)"
 
-msgid "Som por fila"
+msgid "Sound per queue"
 msgstr "Sound per queue"
 
 msgid "Ticket transferred to your entity"
@@ -201,12 +191,6 @@ msgstr "of"
 msgid "unread"
 msgstr "unread"
 
-msgid "Open ticket"
-msgstr "Open ticket"
-
-msgid "All types"
-msgstr "All types"
-
 msgid "All periods"
 msgstr "All periods"
 
@@ -222,20 +206,133 @@ msgstr "Last 30 days"
 msgid "Show read"
 msgstr "Show read"
 
-msgid "Date / Time"
-msgstr "Date / Time"
+msgid "Invalid parameters"
+msgstr "Invalid parameters"
 
-msgid "Type"
-msgstr "Type"
+msgid "Item type not supported"
+msgstr "Item type not supported"
 
-msgid "User"
-msgstr "User"
+msgid "Ticket not found"
+msgstr "Ticket not found"
 
-msgid "Content"
-msgstr "Content"
+msgid "You are not allowed to take this ticket"
+msgstr "You are not allowed to take this ticket"
 
-msgid "Actions"
-msgstr "Actions"
+msgid "You are already assigned to this ticket"
+msgstr "You are already assigned to this ticket"
 
-msgid "N°"
-msgstr "N°"
+msgid "Could not assign the ticket"
+msgstr "Could not assign the ticket"
+
+msgid "Ticket assigned to you"
+msgstr "Ticket assigned to you"
+
+msgid "New"
+msgstr "New"
+
+msgid "Mine"
+msgstr "Mine"
+
+msgid "Team"
+msgstr "Team"
+
+msgid "Others"
+msgstr "Others"
+
+msgid "Resolved"
+msgstr "Resolved"
+
+msgid "Closed"
+msgstr "Closed"
+
+msgid "Notification sound"
+msgstr "Notification sound"
+
+msgid "Could not load your preferences."
+msgstr "Could not load your preferences."
+
+msgid "Could not save your preferences."
+msgstr "Could not save your preferences."
+
+msgid "All statuses"
+msgstr "All statuses"
+
+msgid "The request failed. Reload the page: your session may have expired."
+msgstr "The request failed. Reload the page: your session may have expired."
+
+msgid "Collapse"
+msgstr "Collapse"
+
+msgid "Expand"
+msgstr "Expand"
+
+msgid "Take ticket"
+msgstr "Take ticket"
+
+msgid "New unassigned ticket"
+msgstr "New unassigned ticket"
+
+msgid "Notification"
+msgid_plural "Notifications"
+msgstr[0] "Notification"
+msgstr[1] "Notifications"
+
+msgid "Could not load the notifications."
+msgstr "Could not load the notifications."
+
+msgid "Your session may have expired."
+msgstr "Your session may have expired."
+
+msgid "Try again"
+msgstr "Try again"
+
+msgid "Earlier"
+msgstr "Earlier"
+
+msgid "Appearance"
+msgstr "Appearance"
+
+msgid "Panel layout"
+msgstr "Panel layout"
+
+msgid "Corner card"
+msgstr "Corner card"
+
+msgid "Side drawer"
+msgstr "Side drawer"
+
+msgid "Compact list"
+msgstr "Compact list"
+
+msgid "Theme"
+msgstr "Theme"
+
+msgid "Same as GLPI"
+msgstr "Same as GLPI"
+
+msgid "Light"
+msgstr "Light"
+
+msgid "Dark"
+msgstr "Dark"
+
+msgid "What notifies me"
+msgstr "What notifies me"
+
+msgid "Adjust by type"
+msgstr "Adjust by type"
+
+msgid "What the list shows"
+msgstr "What the list shows"
+
+msgid "Advanced"
+msgstr "Advanced"
+
+msgid "Period"
+msgstr "Period"
+
+msgid "Items per page"
+msgstr "Items per page"
+
+msgid "Open in a new tab"
+msgstr "Open in a new tab"

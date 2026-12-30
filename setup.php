@@ -44,16 +44,9 @@
 
 use Glpi\Plugin\Hooks;
 
-define('PLUGIN_NOTIFIER_VERSION', '1.4.1');
-define('PLUGIN_NOTIFIER_MIN_GLPI', '10.0.0');
+define('PLUGIN_NOTIFIER_VERSION', '1.5.0');
+define('PLUGIN_NOTIFIER_MIN_GLPI', '11.0.0');
 define('PLUGIN_NOTIFIER_MAX_GLPI', '11.99.99');
-
-if (!function_exists('htmlescape')) {
-    function htmlescape(?string $string): string
-    {
-        return htmlspecialchars($string ?? '', ENT_QUOTES, 'UTF-8');
-    }
-}
 
 function plugin_version_notifier(): array
 {
@@ -81,13 +74,8 @@ function plugin_init_notifier(): void
 
     $PLUGIN_HOOKS['csrf_compliant']['notifier'] = true;
 
-    if (is_dir(__DIR__ . '/public/')) {
-        $PLUGIN_HOOKS['add_css']['notifier'] = 'public/notifier.css';
-        $PLUGIN_HOOKS['add_javascript']['notifier'] = 'public/notifier.js';
-    } else {
-        $PLUGIN_HOOKS['add_css']['notifier'] = 'css/notifier.css';
-        $PLUGIN_HOOKS['add_javascript']['notifier'] = 'js/notifier.js';
-    }
+    $PLUGIN_HOOKS['add_css']['notifier']        = 'public/notifier.css';
+    $PLUGIN_HOOKS['add_javascript']['notifier'] = 'public/notifier.js';
 
     if (
         isset($_SESSION['glpiactiveprofile']['interface'])
@@ -123,27 +111,6 @@ function plugin_init_notifier(): void
         'ChangeValidation',
     ];
 
-    $cleanup_types = [
-        'Ticket',
-        'Change',
-        'Problem',
-        'ProjectTask',
-        'ITILFollowup',
-        'TicketTask',
-        'ChangeTask',
-        'ProblemTask',
-        'ITILSolution',
-        'Ticket_User',
-        'Change_User',
-        'Problem_User',
-        'Group_Ticket',
-        'Change_Group',
-        'Group_Problem',
-        'ProjectTaskTeam',
-        'TicketValidation',
-        'ChangeValidation',
-    ];
-
     $dispatch = ['GlpiPlugin\\Notifier\\Notification', 'handleItemEvent'];
 
     foreach ($watched_types as $type) {
@@ -152,7 +119,11 @@ function plugin_init_notifier(): void
     }
 
     $cleanup = ['GlpiPlugin\\Notifier\\Notification', 'cleanForItem'];
-    foreach ($cleanup_types as $type) {
+    foreach ($watched_types as $type) {
         $PLUGIN_HOOKS[Hooks::ITEM_PURGE]['notifier'][$type] = $cleanup;
+    }
+    // Moving to the trash fires item_delete only
+    foreach (['Ticket', 'Change', 'Problem', 'ProjectTask'] as $type) {
+        $PLUGIN_HOOKS[Hooks::ITEM_DELETE]['notifier'][$type] = $cleanup;
     }
 }

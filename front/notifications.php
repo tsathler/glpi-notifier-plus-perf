@@ -7,7 +7,7 @@ if (!defined('GLPI_ROOT')) {
 Session::checkLoginUser();
 
 Html::header(
-    __('Notificações', 'notifier'),
+    __('Notifications', 'notifier'),
     $_SERVER['PHP_SELF'],
     'helpdesk',
     'notifier',
@@ -19,128 +19,90 @@ $can_see_others = GlpiPlugin\Notifier\Notification::canSeeOthers($users_id);
 $prefs          = GlpiPlugin\Notifier\Notification::getPreferences($users_id);
 $show_resolved  = (bool)($prefs['show_resolved'] ?? 1);
 $show_closed    = (bool)($prefs['show_closed'] ?? 1);
+$tabs           = ['all' => __('All', 'notifier'), 'new' => __('New', 'notifier'), 'mine' => __('Mine', 'notifier'), 'team' => __('Team', 'notifier')];
+if ($can_see_others) {
+    $tabs['other'] = __('Others', 'notifier');
+}
+if ($prefs['resolved_closed_style'] === 'ended') {
+    if ($show_resolved || $show_closed) {
+        $tabs['ended'] = __('Ended', 'notifier');
+    }
+} else {
+    if ($show_resolved) {
+        $tabs['resolved'] = __('Resolved', 'notifier');
+    }
+    if ($show_closed) {
+        $tabs['closed'] = __('Closed', 'notifier');
+    }
+}
+$priority_names = [];
+for ($i = 1; $i <= 6; $i++) {
+    $priority_names[$i] = CommonITILObject::getPriorityName($i);
+}
 
 // URLs defined in JS via CFG_GLPI to avoid Plugin::getWebDir issues
 ?>
 
-<div class="notifier-page container-fluid">
+<div class="notifier-ui notifier-page" data-notifier-theme="<?= htmlspecialchars($prefs['panel_theme']) ?>">
 
-  <div class="notifier-page-header d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
-    <div class="d-flex align-items-center gap-2">
-      <a href="javascript:history.back()" class="btn btn-sm btn-outline-secondary me-1" title="Voltar">
+  <div class="notifier-page-bar">
+    <div class="notifier-page-title">
+      <a href="javascript:history.back()" class="notifier-icon-btn" title="<?= htmlspecialchars(__('Back')) ?>" aria-label="<?= htmlspecialchars(__('Back')) ?>">
         <i class="ti ti-arrow-left"></i>
       </a>
-      <i class="ti ti-bell fs-4"></i>
-      <h1 class="h4 mb-0"><?= __('Notificações', 'notifier') ?></h1>
-      <span class="notifier-page-unread-badge badge bg-danger" style="display:none;"></span>
+      <h1><?= __('Notifications', 'notifier') ?></h1>
+      <span class="notifier-tag notifier-tag-unread" id="notifier-unread" hidden></span>
     </div>
-    <div class="d-flex gap-2 align-items-center flex-wrap">
-      <label class="d-flex align-items-center gap-1 small text-muted" style="cursor:pointer;">
-        <input type="checkbox" id="notifier-show-read" class="form-check-input m-0">
-        <?= __('Mostrar lidas', 'notifier') ?>
-      </label>
-      <button class="btn btn-sm btn-outline-secondary" id="notifier-mark-all-read">
-        <i class="ti ti-checks me-1"></i><?= __('Marcar tudo como lido', 'notifier') ?>
+    <label class="notifier-page-check">
+      <input type="checkbox" id="notifier-show-read">
+      <?= __('Show read', 'notifier') ?>
+    </label>
+    <select class="notifier-select" id="notifier-filter-type" aria-label="<?= htmlspecialchars(__('Status')) ?>">
+      <option value=""><?= __('All statuses', 'notifier') ?></option>
+      <?php foreach (Ticket::getAllStatusArray() as $status => $label): ?>
+      <option value="<?= (int)$status ?>"><?= htmlspecialchars($label) ?></option>
+      <?php endforeach; ?>
+    </select>
+    <select class="notifier-select" id="notifier-filter-period" aria-label="<?= htmlspecialchars(__('Period', 'notifier')) ?>">
+      <option value=""><?= __('All periods', 'notifier') ?></option>
+      <option value="today"><?= __('Today', 'notifier') ?></option>
+      <option value="week"><?= __('Last 7 days', 'notifier') ?></option>
+      <option value="month"><?= __('Last 30 days', 'notifier') ?></option>
+    </select>
+    <button type="button" class="notifier-btn" id="notifier-mark-all-read">
+      <i class="ti ti-checks"></i><?= __('Mark all as read', 'notifier') ?>
+    </button>
+  </div>
+
+  <div class="notifier-page-bar">
+    <div class="notifier-tabs" id="notifier-tabs">
+      <?php foreach ($tabs as $tab => $label): ?>
+      <button type="button" class="notifier-tab<?= $tab === 'all' ? ' is-active' : '' ?>" data-tab="<?= $tab ?>" aria-pressed="<?= $tab === 'all' ? 'true' : 'false' ?>">
+        <span><?= htmlspecialchars($label) ?></span><span class="tab-badge" hidden>0</span>
       </button>
-      <select class="form-select form-select-sm w-auto" id="notifier-filter-type">
-        <option value=""><?= __('Todos os status', 'notifier') ?></option>
-        <option value="1"><?= __('Novo', 'notifier') ?></option>
-        <option value="2"><?= __('Em andamento', 'notifier') ?></option>
-        <option value="3"><?= __('Planejado', 'notifier') ?></option>
-        <option value="4"><?= __('Pendente', 'notifier') ?></option>
-        <option value="5"><?= __('Resolvido', 'notifier') ?></option>
-        <option value="6"><?= __('Fechado', 'notifier') ?></option>
-      </select>
-      <select class="form-select form-select-sm w-auto" id="notifier-filter-period">
-        <option value=""><?= __('Todos os períodos', 'notifier') ?></option>
-        <option value="today"><?= __('Hoje', 'notifier') ?></option>
-        <option value="week"><?= __('Últimos 7 dias', 'notifier') ?></option>
-        <option value="month"><?= __('Últimos 30 dias', 'notifier') ?></option>
-      </select>
+      <?php endforeach; ?>
     </div>
   </div>
 
-  <div class="notifier-page-tabs d-flex gap-2 flex-wrap mb-3" id="notifier-tabs">
-    <button class="btn btn-sm btn-outline-info active" data-tab="all"><?= __('Todos', 'notifier') ?> <span class="badge ms-1 notifier-tab-badge" data-tab="all">0</span></button>
-    <button class="btn btn-sm btn-outline-secondary" data-tab="new"><?= __('Novos', 'notifier') ?> <span class="badge ms-1 notifier-tab-badge" data-tab="new">0</span></button>
-    <button class="btn btn-sm btn-outline-secondary" data-tab="mine"><?= __('Meus', 'notifier') ?> <span class="badge ms-1 notifier-tab-badge" data-tab="mine">0</span></button>
-    <button class="btn btn-sm btn-outline-secondary" data-tab="team"><?= __('Equipe', 'notifier') ?> <span class="badge ms-1 notifier-tab-badge" data-tab="team">0</span></button>
-    <?php if ($can_see_others): ?>
-    <button class="btn btn-sm btn-outline-secondary" data-tab="other"><?= __('Demais', 'notifier') ?> <span class="badge ms-1 notifier-tab-badge" data-tab="other">0</span></button>
-    <?php endif; ?>
-    <?php if ($show_resolved): ?>
-    <button class="btn btn-sm btn-outline-secondary" data-tab="resolved"><?= __('Resolvidos', 'notifier') ?> <span class="badge ms-1 notifier-tab-badge" data-tab="resolved">0</span></button>
-    <?php endif; ?>
-    <?php if ($show_closed): ?>
-    <button class="btn btn-sm btn-outline-secondary" data-tab="closed"><?= __('Fechados', 'notifier') ?> <span class="badge ms-1 notifier-tab-badge" data-tab="closed">0</span></button>
-    <?php endif; ?>
-  </div>
+  <div class="notifier-page-error" id="notifier-page-error" role="alert" hidden></div>
 
-  <div class="card">
-    <div class="table-responsive">
-      <table class="table table-hover mb-0" id="notifier-table">
-        <thead class="table-light">
-          <tr>
-            <th><?= __('Chamado', 'notifier') ?></th>
-            <th style="width:70px;"><?= __('N°', 'notifier') ?></th>
-            <th style="width:100px;"><?= __('Data / Hora', 'notifier') ?></th>
-            <th style="width:90px;"><?= __('Status', 'notifier') ?></th>
-            <th style="width:80px;"><?= __('Prioridade', 'notifier') ?></th>
-            <th style="width:120px;"><?= __('Entidade', 'notifier') ?></th>
-            <th style="width:110px;"><?= __('Requerente', 'notifier') ?></th>
-            <th style="width:120px;"><?= __('Tipo', 'notifier') ?></th>
-            <th style="width:100px;"><?= __('Usuário', 'notifier') ?></th>
-            <th style="width:110px;"><?= __('Evento', 'notifier') ?></th>
-            <th><?= __('Detalhe', 'notifier') ?></th>
-            <th style="width:90px;"><?= __('Ações', 'notifier') ?></th>
-          </tr>
-        </thead>
-        <tbody id="notifier-tbody">
-          <tr><td colspan="12" class="text-center text-muted py-4">
-            <div class="spinner-border spinner-border-sm me-2"></div>
-            <?= __('Carregando...', 'notifier') ?>
-          </td></tr>
-        </tbody>
-      </table>
-    </div>
-    <div class="card-footer d-flex align-items-center justify-content-between flex-wrap gap-2">
-      <span class="small text-muted" id="notifier-count-label"></span>
-      <div class="d-flex align-items-center gap-2">
-        <div id="notifier-pagination" class="d-flex gap-1"></div>
-        <select class="form-select form-select-sm w-auto" id="notifier-per-page">
-          <option value="10">10</option>
-          <option value="25">25</option>
-          <option value="50">50</option>
-        </select>
-      </div>
+  <ul id="notifier-rows" role="list">
+    <li class="notifier-state"><span><?= __('Loading...') ?></span></li>
+  </ul>
+
+  <div class="notifier-page-bar notifier-page-footer">
+    <span id="notifier-count-label"></span>
+    <div class="notifier-page-pages">
+      <div id="notifier-pagination" class="notifier-page-pages"></div>
+      <select class="notifier-select" id="notifier-per-page" aria-label="<?= htmlspecialchars(__('Items per page', 'notifier')) ?>">
+        <option value="10">10</option>
+        <option value="25">25</option>
+        <option value="50">50</option>
+      </select>
     </div>
   </div>
 
 </div>
-
-<style>
-.notifier-page { padding: 1.5rem 0; }
-.notifier-page-event-badge { font-size: 11px; font-weight: 500; padding: 3px 8px; border-radius: 6px; white-space: nowrap; }
-.notifier-page-event-created       { background: #E1F5EE; color: #0F6E56; }
-.notifier-page-event-assigned      { background: #E6F1FB; color: #185FA5; }
-.notifier-page-event-commented     { background: #E6F1FB; color: #185FA5; }
-.notifier-page-event-task_added    { background: #E6F1FB; color: #185FA5; }
-.notifier-page-event-status_changed{ background: #EEEDFE; color: #534AB7; }
-.notifier-page-event-solution      { background: #EAF3DE; color: #3B6D11; }
-.notifier-page-event-solution_refused { background: #FCEBEB; color: #A32D2D; }
-.notifier-page-event-validation_asked { background: #FAEEDA; color: #854F0B; }
-.notifier-page-event-validation_done  { background: #EAF3DE; color: #3B6D11; }
-.notifier-page-event-updated       { background: #F1EFE8; color: #5F5E5A; }
-.notifier-row-unread td:first-child { border-left: 3px solid #378ADD; }
-.notifier-row-unread.event-solution_refused td:first-child { border-left-color: #E24B4A; }
-.notifier-row-unread.event-created td:first-child         { border-left-color: #1D9E75; }
-.notifier-row-unread.event-validation_asked td:first-child { border-left-color: #EF9F27; }
-.notifier-row-unread.event-solution td:first-child         { border-left-color: #639922; }
-.notifier-row-unread.event-status_changed td:first-child   { border-left-color: #7F77DD; }
-.notifier-row-read { opacity: 0.55; }
-.notifier-date-line1 { font-size: 12px; font-weight: 500; }
-.notifier-date-line2 { font-size: 11px; color: #888; }
-</style>
 
 <script>
 (function() {
@@ -151,27 +113,29 @@ $show_closed    = (bool)($prefs['show_closed'] ?? 1);
     var csrfUrl  = notifierBase + '/ajax/csrftoken.php';
     var state = { tab: 'all', type: '', period: '', show_read: 0, page: 1, per_page: 10 };
 
-    var eventLabels = {
-        'created':           <?= json_encode(__('Novo chamado', 'notifier')) ?>,
-        'assigned':          <?= json_encode(__('Atribuído a mim', 'notifier')) ?>,
-        'commented':         <?= json_encode(__('Novo acompanhamento', 'notifier')) ?>,
-        'task_added':        <?= json_encode(__('Nova tarefa', 'notifier')) ?>,
-        'status_changed':    <?= json_encode(__('Status alterado', 'notifier')) ?>,
-        'solution':          <?= json_encode(__('Solução proposta', 'notifier')) ?>,
-        'solution_refused':  <?= json_encode(__('Solução recusada', 'notifier')) ?>,
-        'validation_asked':  <?= json_encode(__('Validação solicitada', 'notifier')) ?>,
-        'validation_done':   <?= json_encode(__('Validação aprovada', 'notifier')) ?>,
-        'updated':           <?= json_encode(__('Atualizado', 'notifier')) ?>,
-    };
+    // Only GETs carry X-Requested-With: with it, GLPI expects the CSRF token of a
+    // POST in a header instead of the body.
+    function request(url, options) {
+        return fetch(url, options || {
+            credentials: 'same-origin',
+            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        }).then(function(r) {
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            return r.json(); // an expired session may answer with the login page: rejects too
+        });
+    }
 
-    var borderColors = {
-        'created':'#1D9E75','assigned':'#378ADD','commented':'#378ADD',
-        'task_added':'#378ADD','status_changed':'#7F77DD','solution':'#639922',
-        'solution_refused':'#E24B4A','validation_asked':'#EF9F27',
-        'validation_done':'#639922','updated':'#888780'
-    };
+    function showError(e) {
+        console.error(e);
+        var box = document.getElementById('notifier-page-error');
+        box.textContent = <?= json_encode(__('The request failed. Reload the page: your session may have expired.', 'notifier'), JSON_HEX_TAG) ?>;
+        box.hidden = false;
+    }
+
+    var loadSeq = 0;
 
     function load() {
+        var seq = ++loadSeq;
         var params = new URLSearchParams({
             tab:       state.tab,
             type:      state.type,
@@ -180,53 +144,40 @@ $show_closed    = (bool)($prefs['show_closed'] ?? 1);
             page:      state.page,
             per_page:  state.per_page,
         });
-        fetch(ajaxUrl + '?' + params, { credentials: 'same-origin' })
-            .then(function(r) { return r.json(); })
-            .then(render)
-            .catch(function(e) { console.error(e); });
+        request(ajaxUrl + '?' + params)
+            .then(function(data) {
+                if (seq !== loadSeq) return; // a newer request is on its way
+                document.getElementById('notifier-page-error').hidden = true;
+                render(data);
+            })
+            .catch(function(e) {
+                if (seq !== loadSeq) return;
+                if (!window._lastRenderData) document.getElementById('notifier-rows').innerHTML = '';
+                showError(e);
+            });
     }
-
-    var updateStyle = 'priority';
 
     function render(data) {
         window._lastRenderData = data;
-        if (data.update_message_style) updateStyle = data.update_message_style;
         // Badges come from server already deduplicated per unique ticket
         renderBadges(data.unread_by_tab);
-
-        if (updateStyle === 'combined') {
-            // Items already have sub_events from server
-            renderTableCombined(data.items, data.total);
-        } else {
-            // priority and multiple: flat list
-            renderTable(data.items, data.total);
-        }
+        renderRows(data.items);
         renderPagination(data.page, data.total_pages, data.total, data.per_page);
     }
 
     function renderBadges(byTab) {
-        document.querySelectorAll('.notifier-tab-badge').forEach(function(el) {
-            var t = el.dataset.tab;
-            el.textContent = byTab[t] || 0;
-            el.style.display = (byTab[t] || 0) > 0 ? '' : 'none';
+        document.querySelectorAll('#notifier-tabs [data-tab]').forEach(function(btn) {
+            var badge = btn.querySelector('.tab-badge');
+            badge.textContent = byTab[btn.dataset.tab] || 0;
+            badge.hidden = !byTab[btn.dataset.tab];
         });
-        var total = byTab['all'] || 0;
-        var badge = document.querySelector('.notifier-page-unread-badge');
-        if (badge) {
-            badge.textContent = total + ' ' + <?= json_encode(__('não lidas', 'notifier')) ?>;
-            badge.style.display = total > 0 ? '' : 'none';
-        }
+        var unread = document.getElementById('notifier-unread');
+        unread.textContent = byTab.all + ' ' + <?= json_encode(__('unread', 'notifier'), JSON_HEX_TAG) ?>;
+        unread.hidden = !byTab.all;
     }
 
     function formatDate(dateStr) {
-        if (!dateStr) return '';
-        var d = new Date(dateStr.replace(' ', 'T'));
-        var day   = String(d.getDate()).padStart(2,'0');
-        var month = String(d.getMonth()+1).padStart(2,'0');
-        var year  = d.getFullYear();
-        var h     = String(d.getHours()).padStart(2,'0');
-        var m     = String(d.getMinutes()).padStart(2,'0');
-        return { date: day+'/'+month+'/'+year, time: h+':'+m };
+        return dateStr ? new Date(dateStr.replace(' ', 'T')).toLocaleString(document.documentElement.lang || undefined, { dateStyle: 'short', timeStyle: 'short' }) : '';
     }
 
     function esc(str) {
@@ -234,232 +185,173 @@ $show_closed    = (bool)($prefs['show_closed'] ?? 1);
     }
 
     var expandedGroups = {};
+    var statusLabels = <?= json_encode(Ticket::getAllStatusArray() + Change::getAllStatusArray() + Problem::getAllStatusArray(), JSON_HEX_TAG) ?>;
+    var prioLabels   = <?= json_encode($priority_names, JSON_HEX_TAG) ?>;
+    var itemTypes    = <?= json_encode(['Change' => Change::getTypeName(1), 'Problem' => Problem::getTypeName(1), 'ProjectTask' => ProjectTask::getTypeName(1)], JSON_HEX_TAG) ?>;
 
-    function renderTableCombined(items, total) {
-        var tbody = document.getElementById('notifier-tbody');
-        if (!items || items.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="12" class="text-center text-muted py-4">'
-                + <?= json_encode(__('Sem notificações', 'notifier')) ?> + '</td></tr>';
+    function renderRows(items) {
+        var list = document.getElementById('notifier-rows');
+        if (!items.length) {
+            list.innerHTML = '<li class="notifier-state"><span class="notifier-ico is-ok"><i class="ti ti-check"></i></span><strong>'
+                + esc(<?= json_encode(__('No notifications', 'notifier'), JSON_HEX_TAG) ?>) + '</strong></li>';
             return;
         }
-        var html = '';
-        items.forEach(function(item) {
-            var key       = item.itemtype + ':' + item.items_id;
-            var count     = item.update_count || 1;
-            var isExpanded = expandedGroups[key] === true;
-
-            html += buildRow(item, count);
-
-            // Sub-rows come from server as sub_events
-            if (isExpanded && item.sub_events && item.sub_events.length > 0) {
-                item.sub_events.forEach(function(ev) {
-                    html += buildRow(ev, 0, true);
-                });
-            }
-        });
-        tbody.innerHTML = html;
-        attachRowHandlers(tbody, items);
+        // sub_events only come in the "combined" style
+        list.innerHTML = items.map(function(item) {
+            var subs = expandedGroups[item.itemtype + ':' + item.items_id] && item.sub_events || [];
+            return buildRow(item) + subs.map(function(ev) { return buildRow(ev, true); }).join('');
+        }).join('');
     }
 
-    function buildRow(item, count, isSub) {
-        var dt           = formatDate(item.date_creation);
-        var label        = eventLabels[item.event] || item.event;
-        var cls          = 'notifier-page-event-' + (item.event || 'updated');
-        var actorDisplay = item.actor_name || '';
-        var borderColor  = borderColors[item.event] || '#378ADD';
-        var rowStyle     = item.is_read ? '' : 'border-left: 3px solid ' + borderColor + ';';
-        var rowCls       = (item.is_read ? 'notifier-row-read' : 'notifier-row-unread')
-                         + (isSub ? ' notifier-sub-row' : '');
-        var eyeIcon  = item.is_read ? 'ti-eye-off' : 'ti-eye';
-        var eyeTitle = item.is_read
-            ? <?= json_encode(__('Marcar como não lido', 'notifier')) ?>
-            : <?= json_encode(__('Marcar como lido', 'notifier')) ?>;
+    function actionButton(cls, icon, label, extra) {
+        return '<button type="button" class="notifier-icon-btn ' + cls + '" title="' + esc(label) + '" aria-label="' + esc(label) + '"' + (extra || '')
+            + '><i class="ti ' + icon + '"></i></button>';
+    }
 
-        var statusBadge = buildStatusBadge(item.ticket_status);
-        var prioBadge   = buildPrioBadge(item.priority);
+    function buildRow(item, isSub) {
+        var icon   = (window.notifierEventIcons || {})[item.event] || 'ti-bell';
+        var number = (itemTypes[item.itemtype] ? itemTypes[item.itemtype] + ' ' : '') + '#' + item.items_id;
+        var openLabel = <?= json_encode(__('Open in a new tab', 'notifier'), JSON_HEX_TAG) ?>;
 
-        var expandBtn = '';
-        if (count > 1) {
-            var expanded = expandedGroups[item.itemtype + ':' + item.items_id];
-            expandBtn = '<button class="btn btn-sm btn-outline-secondary notifier-expand-group ms-1" '
-                + 'data-key="' + item.itemtype + ':' + item.items_id + '" '
-                + 'title="' + (expanded ? 'Recolher' : 'Expandir') + '" style="padding:2px 6px;">'
-                + '<i class="ti ' + (expanded ? 'ti-chevron-up' : 'ti-chevron-down') + '" style="font-size:12px;"></i>'
-                + '</button>';
+        var actions = '';
+        if (!isSub && item.sub_events) {
+            var expanded = !!expandedGroups[item.itemtype + ':' + item.items_id];
+            actions += actionButton('notifier-expand-group', expanded ? 'ti-chevron-up' : 'ti-chevron-down',
+                expanded ? <?= json_encode(__('Collapse', 'notifier'), JSON_HEX_TAG) ?> : <?= json_encode(__('Expand', 'notifier'), JSON_HEX_TAG) ?>,
+                ' aria-expanded="' + expanded + '"');
         }
-
-        var assignBtn = '';
         if (!isSub && item.category === 'new' && item.itemtype === 'Ticket') {
-            assignBtn = '<button class="btn btn-sm btn-outline-success notifier-assign-me" '
-                + 'data-items-id="' + item.items_id + '" data-itemtype="' + item.itemtype + '" '
-                + 'title="Assumir chamado"><i class="ti ti-user-plus"></i></button>';
+            actions += actionButton('notifier-assign-me', 'ti-user-plus', <?= json_encode(__('Take ticket', 'notifier'), JSON_HEX_TAG) ?>);
         }
+        actions += item.is_read
+            ? actionButton('notifier-toggle-read', 'ti-arrow-back-up', <?= json_encode(__('Mark as unread', 'notifier'), JSON_HEX_TAG) ?>)
+            : actionButton('notifier-toggle-read', 'ti-check', <?= json_encode(__('Mark as read', 'notifier'), JSON_HEX_TAG) ?>);
+        actions += '<a href="' + esc(item.url) + '" target="_blank" rel="noopener" class="notifier-icon-btn" title="' + esc(openLabel) + '" aria-label="' + esc(openLabel) + '"><i class="ti ti-external-link"></i></a>';
 
-        var eventCell = esc(label);
-        if (count > 1) {
-            eventCell += ' <span style="font-size:10px;background:rgba(255,255,255,.15);color:#b0bec5;padding:1px 5px;border-radius:3px;margin-left:4px;">' + count + 'x</span>';
+        return '<li class="notifier-page-row' + (item.is_read ? '' : ' is-unread') + (isSub ? ' is-sub' : '') + '" data-id="' + item.id
+            + '" data-read="' + (item.is_read ? 1 : 0) + '" data-items-id="' + item.items_id + '" data-itemtype="' + esc(item.itemtype) + '">'
+            + '<span class="notifier-ico" data-event="' + esc(item.event) + '"><i class="ti ' + icon + '"></i></span>'
+            + '<div><a class="notifier-page-row-title" href="' + esc(item.url) + '">' + esc(item.title) + '</a>'
+            +   '<small>' + esc(number) + ' · ' + (item.actor_name ? '<strong>' + esc(item.actor_name) + '</strong> ' : '') + esc(item.message)
+            +   (!isSub && item.update_count > 1 ? ' · ' + esc(<?= json_encode(__('{n} updates', 'notifier'), JSON_HEX_TAG) ?>.replace('{n}', item.update_count)) : '') + '</small></div>'
+            + '<div class="notifier-page-cells">'
+            +   '<span>' + esc(item.entity) + '</span>'
+            +   '<div class="notifier-page-tags">'
+            +     (statusLabels[item.ticket_status] ? '<span class="notifier-tag" data-status="' + item.ticket_status + '">' + esc(statusLabels[item.ticket_status]) + '</span>' : '')
+            +     (item.priority >= 4 ? '<span class="notifier-tag" data-priority="' + item.priority + '">' + esc(prioLabels[item.priority]) + '</span>' : '')
+            +   '</div>'
+            +   '<span>' + esc(formatDate(item.date_creation)) + '</span>'
+            + '</div>'
+            + '<div class="notifier-page-actions">' + actions + '</div></li>';
+    }
+
+    document.getElementById('notifier-rows').addEventListener('click', function(e) {
+        var btn = e.target.closest('button');
+        if (!btn) return;
+        var row = btn.closest('.notifier-page-row');
+        if (btn.classList.contains('notifier-expand-group')) {
+            var key = row.dataset.itemtype + ':' + row.dataset.itemsId;
+            expandedGroups[key] = !expandedGroups[key];
+            renderRows(window._lastRenderData.items);
+        } else if (btn.classList.contains('notifier-assign-me')) {
+            assignMe(row, btn);
+        } else {
+            toggleRead(row.dataset.id, parseInt(row.dataset.read), row);
         }
+    });
 
-        var row = '<tr class="' + rowCls + '" style="' + rowStyle + (isSub ? 'padding-left:20px;opacity:0.85;' : '') + '" data-id="' + item.id + '" data-read="' + (item.is_read ? 1 : 0) + '" data-items-id="' + item.items_id + '">';
-        row += '<td class="fw-500">' + (isSub ? '&nbsp;&nbsp;&nbsp;↳ ' : '') + esc(item.title) + '</td>';
-        row += '<td class="text-muted">' + (item.items_id ? '#'+item.items_id : '') + '</td>';
-        row += '<td><div class="notifier-date-line1">' + dt.date + '</div><div class="notifier-date-line2">' + dt.time + '</div></td>';
-        row += '<td>' + statusBadge + '</td>';
-        row += '<td>' + prioBadge + '</td>';
-        row += '<td class="text-muted small" style="font-size:11px;">' + esc(item.entity || '') + '</td>';
-        row += '<td class="text-muted small" style="font-size:11px;">' + esc(item.requester || '') + '</td>';
-        row += '<td><span class="notifier-page-event-badge ' + cls + '">' + esc(label) + '</span></td>';
-        row += '<td class="text-muted small">' + esc(actorDisplay) + '</td>';
-        row += '<td class="text-muted small">' + eventCell + '</td>';
-        row += '<td class="text-muted small">' + esc(item.content || '') + '</td>';
-        row += '<td><div class="d-flex gap-1">'
-            + '<button class="btn btn-sm btn-outline-secondary notifier-toggle-read" title="' + eyeTitle + '"><i class="ti ' + eyeIcon + '"></i></button>'
-            + '<a href="' + esc(item.url) + '" class="btn btn-sm btn-outline-secondary" title="Abrir chamado"><i class="ti ti-external-link"></i></a>'
-            + assignBtn + expandBtn
-            + '</div></td>';
-        row += '</tr>';
-        return row;
-    }
-
-    function buildStatusBadge(status) {
-        var statusLabels = {1:'Novo',2:'Em andamento',3:'Planejado',4:'Pendente',5:'Resolvido',6:'Fechado'};
-        var statusColors = {1:'#1D9E75',2:'#378ADD',3:'#7F77DD',4:'#EF9F27',5:'#534AB7',6:'#888780'};
-        var label = statusLabels[status] || '';
-        var color = statusColors[status] || '#888780';
-        return label ? '<span style="background:' + color + '20;color:' + color + ';font-size:11px;font-weight:500;padding:2px 7px;border-radius:4px;white-space:nowrap;">' + label + '</span>' : '';
-    }
-
-    function buildPrioBadge(priority) {
-        var prioLabels = {1:'Muito alta',2:'Alta',3:'Média',4:'Baixa',5:'Muito baixa',6:'Nenhuma'};
-        var prioColors = {1:'#E24B4A',2:'#EF9F27',3:'#378ADD',4:'#1D9E75',5:'#888780',6:'#888780'};
-        var label = prioLabels[priority] || '';
-        var color = prioColors[priority] || '#888780';
-        return label ? '<span style="background:' + color + '20;color:' + color + ';font-size:11px;font-weight:500;padding:2px 7px;border-radius:4px;white-space:nowrap;">' + label + '</span>' : '';
-    }
-
-    function attachRowHandlers(tbody, groups) {
-        tbody.querySelectorAll('.notifier-toggle-read').forEach(function(btn) {
-            btn.addEventListener('click', function() {
-                var row = btn.closest('tr');
-                toggleRead(row.dataset.id, parseInt(row.dataset.read), row, btn);
+    function assignMe(row, btn) {
+        btn.disabled = true;
+        getCsrf(function(token) {
+            return request(notifierBase + '/ajax/assignme.php', {
+                method: 'POST', credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                body: 'items_id=' + row.dataset.itemsId + '&itemtype=' + row.dataset.itemtype + '&_glpi_csrf_token=' + token
+            }).then(function(data) {
+                if (data.success) {
+                    btn.innerHTML = '<i class="ti ti-check"></i>';
+                    setTimeout(load, 800);
+                } else {
+                    btn.disabled = false;
+                    alert(data.message);
+                }
             });
-        });
-        tbody.querySelectorAll('.notifier-assign-me').forEach(function(btn) {
-            btn.addEventListener('click', function() {
-                var itemsId = btn.dataset.itemsId;
-                var itemtype = btn.dataset.itemtype;
-                btn.disabled = true;
-                btn.innerHTML = '<i class="ti ti-loader"></i>';
-                getCsrf(function(token) {
-                    fetch(notifierBase + '/ajax/assignme.php', {
-                        method: 'POST', credentials: 'same-origin',
-                        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                        body: 'items_id=' + itemsId + '&itemtype=' + itemtype + '&_glpi_csrf_token=' + token
-                    }).then(function(r) { return r.json(); }).then(function(data) {
-                        if (data.success) {
-                            btn.innerHTML = '<i class="ti ti-check"></i>';
-                            btn.classList.remove('btn-outline-success');
-                            btn.classList.add('btn-success');
-                            setTimeout(function() { load(); }, 800);
-                        } else {
-                            btn.disabled = false;
-                            btn.innerHTML = '<i class="ti ti-user-plus"></i>';
-                            alert(data.message || 'Erro');
-                        }
-                    });
-                });
-            });
-        });
-        tbody.querySelectorAll('.notifier-expand-group').forEach(function(btn) {
-            btn.addEventListener('click', function() {
-                var key = btn.dataset.key;
-                expandedGroups[key] = !expandedGroups[key];
-                // Re-render without reloading from server
-                var currentData = window._lastRenderData;
-                if (currentData) render(currentData);
-                else load();
-            });
+        }).catch(function(e) {
+            btn.disabled = false;
+            showError(e);
         });
     }
-
-    function renderTable(items, total) {
-        var tbody = document.getElementById('notifier-tbody');
-        if (!items || items.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="12" class="text-center text-muted py-4">'
-                + <?= json_encode(__('Sem notificações', 'notifier')) ?> + '</td></tr>';
-            return;
-        }
-        var html = '';
-        items.forEach(function(item) {
-            html += buildRow(item, item.update_count || 1);
-        });
-        tbody.innerHTML = html;
-        attachRowHandlers(tbody, null);
-    }
-
 
     function renderPagination(page, totalPages, total, perPage) {
         var label = document.getElementById('notifier-count-label');
         var from  = (page-1)*perPage + 1;
         var to    = Math.min(page*perPage, total);
         label.textContent = total > 0
-            ? <?= json_encode(__('Exibindo', 'notifier')) ?> + ' ' + from + '-' + to + ' ' + <?= json_encode(__('de', 'notifier')) ?> + ' ' + total
-            : <?= json_encode(__('Sem notificações', 'notifier')) ?>;
+            ? <?= json_encode(__('Showing', 'notifier'), JSON_HEX_TAG) ?> + ' ' + from + '-' + to + ' ' + <?= json_encode(__('of', 'notifier'), JSON_HEX_TAG) ?> + ' ' + total
+            : <?= json_encode(__('No notifications', 'notifier'), JSON_HEX_TAG) ?>;
 
         var pag = document.getElementById('notifier-pagination');
         pag.innerHTML = '';
         if (totalPages <= 1) return;
 
-        function mkBtn(label, p, disabled, active) {
+        function mkBtn(label, p, disabled, active, name) {
             var b = document.createElement('button');
-            b.className = 'btn btn-sm ' + (active ? 'btn-info' : 'btn-outline-secondary');
+            b.type = 'button';
+            b.className = 'notifier-btn' + (active ? ' notifier-btn-primary' : '');
+            if (active) b.setAttribute('aria-current', 'page');
+            if (name) b.setAttribute('aria-label', name);
             b.textContent = label;
             b.disabled = disabled;
             if (!disabled) b.addEventListener('click', function() { state.page = p; load(); });
             return b;
         }
 
-        pag.appendChild(mkBtn('‹', page-1, page===1, false));
+        pag.appendChild(mkBtn('‹', page-1, page===1, false, <?= json_encode(__('Previous'), JSON_HEX_TAG) ?>));
         var start = Math.max(1, page-2), end = Math.min(totalPages, page+2);
         for (var i = start; i <= end; i++) {
             pag.appendChild(mkBtn(i, i, false, i===page));
         }
-        pag.appendChild(mkBtn('›', page+1, page===totalPages, false));
+        pag.appendChild(mkBtn('›', page+1, page===totalPages, false, <?= json_encode(__('Next'), JSON_HEX_TAG) ?>));
     }
 
     function getCsrf(cb) {
-        fetch(csrfUrl).then(function(r){ return r.json(); }).then(function(d){ cb(d.token); });
+        return request(csrfUrl).then(function(d) { return cb(d.token); });
     }
 
-    function toggleRead(id, isRead, row, btn) {
+    function toggleRead(id, isRead, row) {
+        // Negative ids are unassigned tickets without a stored row (same rule as the bell).
+        if (id < 0) {
+            request(notifierBase + '/ajax/markreadreactive.php?tickets_id=' + (-id))
+                .then(load)
+                .catch(showError);
+            return;
+        }
         getCsrf(function(token) {
             var endpoint = isRead
                 ? notifierBase + '/ajax/markunread.php'
                 : notifierBase + '/ajax/markread.php';
-            // Pass ticket_id to mark ALL notifications of this ticket at once
+            // Pass ticket_id + itemtype to mark ALL notifications of this item at once
             var ticketId = row.dataset.itemsId || '';
             var body = 'id=' + id + '&_glpi_csrf_token=' + token;
             if (!isRead && ticketId) {
-                body += '&ticket_id=' + ticketId;
+                body += '&ticket_id=' + ticketId + '&itemtype=' + encodeURIComponent(row.dataset.itemtype);
             }
-            fetch(endpoint, {
+            return request(endpoint, {
                 method: 'POST',
                 credentials: 'same-origin',
                 headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
                 body: body
-            }).then(function() { load(); });
-        });
+            }).then(load);
+        }).catch(showError);
     }
 
     document.getElementById('notifier-tabs').addEventListener('click', function(e) {
         var btn = e.target.closest('[data-tab]');
         if (!btn) return;
         document.querySelectorAll('#notifier-tabs [data-tab]').forEach(function(b) {
-            b.classList.remove('active','btn-info');
-            b.classList.add('btn-outline-secondary');
+            b.classList.toggle('is-active', b === btn);
+            b.setAttribute('aria-pressed', String(b === btn));
         });
-        btn.classList.add('active','btn-info');
-        btn.classList.remove('btn-outline-secondary');
         state.tab = btn.dataset.tab;
         state.page = 1;
         load();
@@ -480,24 +372,25 @@ $show_closed    = (bool)($prefs['show_closed'] ?? 1);
 
     document.getElementById('notifier-mark-all-read').addEventListener('click', function() {
         getCsrf(function(token) {
-            fetch(notifierBase + '/ajax/markallread.php', {
+            return request(notifierBase + '/ajax/markallread.php', {
                 method: 'POST',
                 credentials: 'same-origin',
                 headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
                 body: '_glpi_csrf_token=' + token + '&tab=' + encodeURIComponent(state.tab)
-            }).then(function() { load(); });
-        });
+            }).then(load);
+        }).catch(showError);
     });
 
-    load();
+    // notifier.js (icons) loads at the end of the page
+    document.addEventListener('DOMContentLoaded', load);
 
-    // Auto-refresh every 30 seconds (same interval as the bell)
+    // Auto-refresh every 60 seconds (same interval as the bell)
     setInterval(function() {
         // Only refresh if page is visible
         if (!document.hidden) {
             load();
         }
-    }, 30000);
+    }, 60000);
 })();
 </script>
 

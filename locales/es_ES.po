@@ -2,12 +2,14 @@
 # Copyright (C) 2024-2026 DVBNL
 # This file is distributed under the same license as the Notifier plugin.
 #
-
-msgid "Notifier - In-app notifications"
-msgstr "Notifier - Notificaciones in-app"
-
-msgid "Notifier"
-msgstr "Notifier"
+msgid ""
+msgstr ""
+"Project-Id-Version: notifier\n"
+"Language: es_ES\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
 msgid "Notifications"
 msgstr "Notificaciones"
@@ -45,9 +47,6 @@ msgstr "Nueva tarea de proyecto que te concierne"
 msgid "Project task updated"
 msgstr "Tarea de proyecto actualizada"
 
-msgid "New comment"
-msgstr "Nuevo comentario"
-
 msgid "New task"
 msgstr "Nueva tarea"
 
@@ -69,17 +68,11 @@ msgstr "Todo está al día."
 msgid "All"
 msgstr "Todas"
 
-msgid "Unread"
-msgstr "No leídas"
-
 msgid "Settings"
 msgstr "Ajustes"
 
 msgid "Notification preferences"
 msgstr "Preferencias de notificación"
-
-msgid "Choose which updates you want to receive. Direct updates are about items assigned to you; group updates are about items assigned to one of your groups."
-msgstr "Elige qué actualizaciones quieres recibir. Las actualizaciones directas son sobre elementos asignados a ti; las actualizaciones de grupo son sobre elementos asignados a uno de tus grupos."
 
 msgid "Assigned to me"
 msgstr "Asignado a mí"
@@ -120,7 +113,7 @@ msgstr "Mostrar todas las actualizaciones"
 msgid "Hide updates"
 msgstr "Ocultar actualizaciones"
 
-msgid "Notificar movimentações em chamados que tenho acesso"
+msgid "Notify activity on tickets I have access to"
 msgstr "Notificar actividad en tickets a los que tengo acceso"
 
 msgid "New followup"
@@ -141,37 +134,34 @@ msgstr "Descripción actualizada"
 msgid "Multiple changes"
 msgstr "Múltiples cambios"
 
-msgid "Estilo de mensagem de atualização"
+msgid "Update message style"
 msgstr "Estilo de mensaje de actualización"
 
-msgid "Mensagem prioritária"
+msgid "Priority message"
 msgstr "Mensaje prioritario"
 
-msgid "Mensagens combinadas"
+msgid "Combined messages"
 msgstr "Mensajes combinados"
 
-msgid "Múltiplas alterações"
-msgstr "Múltiples cambios"
-
-msgid "Encerrados"
+msgid "Ended"
 msgstr "Cerrados"
 
-msgid "Mostrar chamados resolvidos"
+msgid "Show resolved tickets"
 msgstr "Mostrar tickets resueltos"
 
-msgid "Mostrar chamados fechados"
+msgid "Show closed tickets"
 msgstr "Mostrar tickets cerrados"
 
-msgid "Exibição de encerrados"
+msgid "Ended tickets display"
 msgstr "Visualización de cerrados"
 
-msgid "Separados (Resolvidos | Fechados)"
+msgid "Separate (Resolved | Closed)"
 msgstr "Separados (Resueltos | Cerrados)"
 
-msgid "Unificados (Encerrados)"
+msgid "Unified (Ended)"
 msgstr "Unificados (Cerrados)"
 
-msgid "Som por fila"
+msgid "Sound per queue"
 msgstr "Sonido por cola"
 
 msgid "Ticket transferred to your entity"
@@ -201,12 +191,6 @@ msgstr "de"
 msgid "unread"
 msgstr "no leídas"
 
-msgid "Open ticket"
-msgstr "Abrir ticket"
-
-msgid "All types"
-msgstr "Todos los tipos"
-
 msgid "All periods"
 msgstr "Todos los períodos"
 
@@ -222,20 +206,133 @@ msgstr "Últimos 30 días"
 msgid "Show read"
 msgstr "Mostrar leídas"
 
-msgid "Date / Time"
-msgstr "Fecha / Hora"
+msgid "Invalid parameters"
+msgstr "Parámetros no válidos"
 
-msgid "Type"
-msgstr "Tipo"
+msgid "Item type not supported"
+msgstr "Tipo no admitido"
 
-msgid "User"
-msgstr "Usuario"
+msgid "Ticket not found"
+msgstr "Ticket no encontrado"
 
-msgid "Content"
-msgstr "Contenido"
+msgid "You are not allowed to take this ticket"
+msgstr "No tienes permiso para asignarte este ticket"
 
-msgid "Actions"
-msgstr "Acciones"
+msgid "You are already assigned to this ticket"
+msgstr "Ya estás asignado a este ticket"
 
-msgid "N°"
-msgstr "N°"
+msgid "Could not assign the ticket"
+msgstr "No se pudo asignar el ticket"
+
+msgid "Ticket assigned to you"
+msgstr "Ticket asignado a ti"
+
+msgid "New"
+msgstr "Nuevos"
+
+msgid "Mine"
+msgstr "Míos"
+
+msgid "Team"
+msgstr "Equipo"
+
+msgid "Others"
+msgstr "Otros"
+
+msgid "Resolved"
+msgstr "Resueltos"
+
+msgid "Closed"
+msgstr "Cerrados"
+
+msgid "Notification sound"
+msgstr "Sonido de notificación"
+
+msgid "Could not load your preferences."
+msgstr "No se pudieron cargar tus preferencias."
+
+msgid "Could not save your preferences."
+msgstr "No se pudieron guardar tus preferencias."
+
+msgid "All statuses"
+msgstr "Todos los estados"
+
+msgid "The request failed. Reload the page: your session may have expired."
+msgstr "La solicitud ha fallado. Recarga la página: tu sesión puede haber caducado."
+
+msgid "Collapse"
+msgstr "Contraer"
+
+msgid "Expand"
+msgstr "Expandir"
+
+msgid "Take ticket"
+msgstr "Asignarme el ticket"
+
+msgid "New unassigned ticket"
+msgstr "Nuevo ticket sin asignar"
+
+msgid "Notification"
+msgid_plural "Notifications"
+msgstr[0] "Notificación"
+msgstr[1] "Notificaciones"
+
+msgid "Could not load the notifications."
+msgstr "No se pudieron cargar las notificaciones."
+
+msgid "Your session may have expired."
+msgstr "Tu sesión puede haber caducado."
+
+msgid "Try again"
+msgstr "Reintentar"
+
+msgid "Earlier"
+msgstr "Anteriores"
+
+msgid "Appearance"
+msgstr "Apariencia"
+
+msgid "Panel layout"
+msgstr "Forma del panel"
+
+msgid "Corner card"
+msgstr "Tarjeta en la esquina"
+
+msgid "Side drawer"
+msgstr "Panel lateral"
+
+msgid "Compact list"
+msgstr "Lista compacta"
+
+msgid "Theme"
+msgstr "Tema"
+
+msgid "Same as GLPI"
+msgstr "Igual que GLPI"
+
+msgid "Light"
+msgstr "Claro"
+
+msgid "Dark"
+msgstr "Oscuro"
+
+msgid "What notifies me"
+msgstr "Qué me avisa"
+
+msgid "Adjust by type"
+msgstr "Ajustar por tipo"
+
+msgid "What the list shows"
+msgstr "Qué muestra la lista"
+
+msgid "Advanced"
+msgstr "Avanzado"
+
+msgid "Period"
+msgstr "Período"
+
+msgid "Items per page"
+msgstr "Elementos por página"
+
+msgid "Open in a new tab"
+msgstr "Abrir en una pestaña nueva"

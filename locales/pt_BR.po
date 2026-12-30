@@ -1,10 +1,12 @@
 # Brazilian Portuguese translation for Notifier plugin
-
-msgid "Notifier - In-app notifications"
-msgstr "Notifier - Notificações internas"
-
-msgid "Notifier"
-msgstr "Notifier"
+msgid ""
+msgstr ""
+"Project-Id-Version: notifier\n"
+"Language: pt_BR\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
 msgid "Notifications"
 msgstr "Notificações"
@@ -48,9 +50,6 @@ msgstr "Nova tarefa de projeto relacionada a você"
 msgid "Project task updated"
 msgstr "Tarefa de projeto atualizada"
 
-msgid "New comment"
-msgstr "Novo comentário"
-
 msgid "New task"
 msgstr "Nova tarefa"
 
@@ -72,17 +71,11 @@ msgstr "Você está em dia."
 msgid "All"
 msgstr "Todos"
 
-msgid "Unread"
-msgstr "Não lidos"
-
 msgid "Settings"
 msgstr "Configurações"
 
 msgid "Notification preferences"
 msgstr "Preferências de notificação"
-
-msgid "Choose which updates you want to receive. Direct updates are about items assigned to you; group updates are about items assigned to one of your groups."
-msgstr "Escolha quais atualizações deseja receber. Atualizações diretas são sobre itens atribuídos a você; atualizações de grupo são sobre itens atribuídos a um dos seus grupos."
 
 msgid "Assigned to me"
 msgstr "Atribuído a mim"
@@ -123,7 +116,7 @@ msgstr "Mostrar todas as atualizações"
 msgid "Hide updates"
 msgstr "Ocultar atualizações"
 
-msgid "Notificar movimentações em chamados que tenho acesso"
+msgid "Notify activity on tickets I have access to"
 msgstr "Notificar movimentações em chamados que tenho acesso"
 
 msgid "New followup"
@@ -144,43 +137,40 @@ msgstr "Descrição atualizada"
 msgid "Multiple changes"
 msgstr "Múltiplas alterações"
 
-msgid "Estilo de mensagem de atualização"
+msgid "Update message style"
 msgstr "Estilo de mensagem de atualização"
 
-msgid "Mensagem prioritária"
+msgid "Priority message"
 msgstr "Mensagem prioritária"
 
-msgid "Mensagens combinadas"
+msgid "Combined messages"
 msgstr "Mensagens combinadas"
 
-msgid "Múltiplas alterações"
-msgstr "Múltiplas alterações"
-
-msgid "Resolvidos"
+msgid "Resolved"
 msgstr "Resolvidos"
 
-msgid "Fechados"
+msgid "Closed"
 msgstr "Fechados"
 
-msgid "Encerrados"
+msgid "Ended"
 msgstr "Encerrados"
 
-msgid "Mostrar chamados resolvidos"
+msgid "Show resolved tickets"
 msgstr "Mostrar chamados resolvidos"
 
-msgid "Mostrar chamados fechados"
+msgid "Show closed tickets"
 msgstr "Mostrar chamados fechados"
 
-msgid "Exibição de encerrados"
+msgid "Ended tickets display"
 msgstr "Exibição de encerrados"
 
-msgid "Separados (Resolvidos | Fechados)"
+msgid "Separate (Resolved | Closed)"
 msgstr "Separados (Resolvidos | Fechados)"
 
-msgid "Unificados (Encerrados)"
+msgid "Unified (Ended)"
 msgstr "Unificados (Encerrados)"
 
-msgid "Som por fila"
+msgid "Sound per queue"
 msgstr "Som por fila"
 
 msgid "Validation requested"
@@ -207,12 +197,6 @@ msgstr "de"
 msgid "unread"
 msgstr "não lidas"
 
-msgid "Open ticket"
-msgstr "Abrir chamado"
-
-msgid "All types"
-msgstr "Todos os tipos"
-
 msgid "All periods"
 msgstr "Todos os períodos"
 
@@ -228,20 +212,124 @@ msgstr "Últimos 30 dias"
 msgid "Show read"
 msgstr "Mostrar lidas"
 
-msgid "Date / Time"
-msgstr "Data / Hora"
+msgid "Invalid parameters"
+msgstr "Parâmetros inválidos"
 
-msgid "Type"
-msgstr "Tipo"
+msgid "Item type not supported"
+msgstr "Tipo não suportado"
 
-msgid "User"
-msgstr "Usuário"
+msgid "Ticket not found"
+msgstr "Chamado não encontrado"
 
-msgid "Content"
-msgstr "Conteúdo"
+msgid "You are not allowed to take this ticket"
+msgstr "Você não tem permissão para assumir este chamado"
 
-msgid "Actions"
-msgstr "Ações"
+msgid "You are already assigned to this ticket"
+msgstr "Você já está atribuído a este chamado"
 
-msgid "N°"
-msgstr "Nº"
+msgid "Could not assign the ticket"
+msgstr "Erro ao atribuir chamado"
+
+msgid "Ticket assigned to you"
+msgstr "Chamado assumido com sucesso"
+
+msgid "New"
+msgstr "Novos"
+
+msgid "Mine"
+msgstr "Meus"
+
+msgid "Team"
+msgstr "Equipe"
+
+msgid "Others"
+msgstr "Demais"
+
+msgid "Notification sound"
+msgstr "Som de notificação"
+
+msgid "Could not load your preferences."
+msgstr "Não foi possível carregar suas preferências."
+
+msgid "Could not save your preferences."
+msgstr "Não foi possível salvar suas preferências."
+
+msgid "All statuses"
+msgstr "Todos os status"
+
+msgid "The request failed. Reload the page: your session may have expired."
+msgstr "A solicitação falhou. Recarregue a página: sua sessão pode ter expirado."
+
+msgid "Collapse"
+msgstr "Recolher"
+
+msgid "Expand"
+msgstr "Expandir"
+
+msgid "Take ticket"
+msgstr "Assumir chamado"
+
+msgid "Notification"
+msgid_plural "Notifications"
+msgstr[0] "Notificação"
+msgstr[1] "Notificações"
+
+msgid "Could not load the notifications."
+msgstr "Não foi possível carregar as notificações."
+
+msgid "Your session may have expired."
+msgstr "Sua sessão pode ter expirado."
+
+msgid "Try again"
+msgstr "Tentar de novo"
+
+msgid "Earlier"
+msgstr "Anteriores"
+
+msgid "Appearance"
+msgstr "Aparência"
+
+msgid "Panel layout"
+msgstr "Forma do painel"
+
+msgid "Corner card"
+msgstr "Cartão no canto"
+
+msgid "Side drawer"
+msgstr "Gaveta lateral"
+
+msgid "Compact list"
+msgstr "Lista compacta"
+
+msgid "Theme"
+msgstr "Tema"
+
+msgid "Same as GLPI"
+msgstr "Igual ao GLPI"
+
+msgid "Light"
+msgstr "Claro"
+
+msgid "Dark"
+msgstr "Escuro"
+
+msgid "What notifies me"
+msgstr "O que me avisa"
+
+msgid "Adjust by type"
+msgstr "Ajustar por tipo"
+
+msgid "What the list shows"
+msgstr "O que aparece na lista"
+
+msgid "Advanced"
+msgstr "Avançado"
+
+msgid "Period"
+msgstr "Período"
+
+msgid "Items per page"
+msgstr "Itens por página"
+
+msgid "Open in a new tab"
+msgstr "Abrir em nova aba"

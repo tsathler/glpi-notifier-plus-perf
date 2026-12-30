@@ -12,7 +12,8 @@ Session::checkLoginUser();
 
 $users_id = (int)Session::getLoginUserID();
 
-$items = GlpiPlugin\Notifier\Notification::getForUser($users_id);
+// Same limit as the full page, so both show the same counts.
+$items = GlpiPlugin\Notifier\Notification::getForUser($users_id, 500);
 $can_see_others = GlpiPlugin\Notifier\Notification::canSeeOthers($users_id);
 $prefs = GlpiPlugin\Notifier\Notification::getPreferences($users_id);
 
@@ -34,6 +35,12 @@ foreach ($items as $item) {
 $unread = array_sum($byTab);
 
 echo json_encode([
+    // The sound compares counters, which depend on the user and the active entity
+    'counts_scope'         => implode('-', [
+        $users_id,
+        (int)($_SESSION['glpiactive_entity'] ?? 0),
+        (int)($_SESSION['glpiactive_entity_recursive'] ?? 0),
+    ]),
     'unread'               => $unread,
     'unread_groups'        => $unread,
     'unread_by_tab'        => $byTab,
@@ -42,6 +49,9 @@ echo json_encode([
     'show_resolved'        => (bool)($prefs['show_resolved'] ?? 1),
     'show_closed'          => (bool)($prefs['show_closed'] ?? 1),
     'resolved_closed_style'=> $prefs['resolved_closed_style'] ?? 'separate',
+    'panel_layout'         => $prefs['panel_layout'] ?? 'card',
+    'panel_theme'          => $prefs['panel_theme'] ?? 'auto',
+    'sound_enabled'        => (bool)($prefs['sound_enabled'] ?? 1),
     'sound_new'            => (bool)($prefs['sound_new'] ?? 1),
     'sound_mine'           => (bool)($prefs['sound_mine'] ?? 1),
     'sound_team'           => (bool)($prefs['sound_team'] ?? 1),

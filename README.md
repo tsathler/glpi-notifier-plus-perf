@@ -54,7 +54,8 @@ From v1.4.0, a **"View all"** button in the bell footer opens a **full notificat
 #### Real-time bell
 - Unread notifications badge
 - Panel with 7 queues: **All, New, Mine, Team, Others, Resolved, Closed**
-- 30-second polling
+- 60-second polling
+- Three layouts (corner card, side drawer, compact list) and light/dark theme, chosen per user
 - Configurable sound per queue
 
 #### Full event coverage
@@ -64,24 +65,25 @@ From v1.4.0, a **"View all"** button in the bell footer opens a **full notificat
 - **Solution refused** — technician notified when requester refuses
 - **Validations** — notifies approver on request, actors on response
 - **Entity transfer** — notifies technicians of destination entity
-- Private followups notify only technician assignees, never the requester
+- Private followups and tasks notify only assignees who can see private ones, never the requester
 
 #### Entity filtering
 Technicians only receive notifications for tickets in entities they have access to. Recursive profiles automatically expand to child entities.
 
 #### Full notifications page
 Accessible via "View all" button in the bell:
-- **12 columns**: Ticket, №, Date/Time, Status, Priority, Entity, Requester, Type, User, Event, Detail, Actions
+- One row per item: title, number, who did what, entity, status, high priorities, date and actions
 - Filter by **current ticket status** and **period**
 - Grouping per ticket respecting configured style (Priority / Combined / Multiple)
 - **Assume** button for unassigned tickets — assigns technician without opening the ticket
 - "Mark all as read" per active tab
 - "Show read" toggle for history
-- Auto-refresh every 30 seconds
+- Auto-refresh every 60 seconds
 
 #### Smart cleanup
 - Merged/deleted tickets removed automatically from the bell
 - Actor removed from ticket stops receiving notifications
+- Items the user can no longer read in GLPI disappear from the bell
 - Group unassigned: members stop receiving notifications
 - Inactive/deleted user notifications purged periodically
 - Notifications from inaccessible entities filtered automatically
@@ -92,10 +94,12 @@ Accessible via "View all" button in the bell:
 | Notification types | Tickets, Changes, Problems, Project Tasks |
 | Channel | Assigned to me / Assigned to my group |
 | Sound per queue | New, Mine, Team, Others, Ended |
-| Notify others | "Others" tab — requires STEAL right |
+| Notify others | "Others" tab — requires the "See all tickets" right |
 | Message style | Priority / Combined / Multiple updates |
 | Show resolved/closed | Toggle individually |
 | Ended display | Separate or Unified |
+| Panel layout | Corner card / Side drawer / Compact list |
+| Theme | Same as GLPI / Light / Dark |
 
 #### 7 notification queues
 
@@ -122,7 +126,7 @@ Accessible via "View all" button in the bell:
 
 ### Installation
 
-1. Download the zip from the [latest release](https://github.com/RicardoBarboza/glpi-plugin-notifier-plus/releases)
+1. Download the zip from the [latest release](https://github.com/tsathler/glpi-notifier-plus-perf/releases)
 2. Extract to a temporary folder
 3. Copy the `notifier/` folder to `[GLPI]/plugins/`
 4. Go to **Setup → Plugins** in GLPI
@@ -143,7 +147,7 @@ Accessible via "View all" button in the bell:
 
 ### Permissions
 
-The **Others** tab and the "Notify others" toggle are only visible to users with the **STEAL** right on tickets (bit 16384): Super-Admin, Admin, Supervisor, Beholder.
+The **Others** tab and the "Notify others" toggle are only visible to users with the **See all tickets** right (READALL).
 
 ---
 
@@ -196,7 +200,8 @@ A partir da v1.4.0, um botão **"Ver todas"** no rodapé do sino abre uma **pág
 #### Sino em tempo real
 - Badge com contador de notificações não lidas
 - Painel com 7 filas: **Todos, Novos, Meus, Equipe, Demais, Resolvidos, Fechados**
-- Polling a cada 30 segundos
+- Polling a cada 60 segundos
+- Três formas (cartão no canto, gaveta lateral, lista compacta) e tema claro/escuro, à escolha de cada usuário
 - Som configurável por fila
 
 #### Cobertura completa de eventos
@@ -206,24 +211,25 @@ A partir da v1.4.0, um botão **"Ver todas"** no rodapé do sino abre uma **pág
 - **Solução recusada** — técnico notificado quando solicitante recusa
 - **Validações** — notifica aprovador na solicitação e atores na resposta
 - **Transferência entre entidades** — notifica técnicos da entidade destino
-- Followup privado notifica apenas técnicos, nunca o solicitante
+- Acompanhamento e tarefa privados notificam apenas técnicos atribuídos que podem ver os privados, nunca o solicitante
 
 #### Filtro por entidade
 Técnicos só recebem notificações de chamados das entidades que têm acesso. Perfis recursivos expandem automaticamente para entidades filhas.
 
 #### Página completa de notificações
 Acessível pelo botão "Ver todas" no sino:
-- **12 colunas**: Chamado, Nº, Data/Hora, Status, Prioridade, Entidade, Requerente, Tipo, Usuário, Evento, Detalhe, Ações
+- Uma linha por item: título, número, quem fez o quê, entidade, status, prioridades altas, data e ações
 - Filtro por **status atual** do chamado e por **período**
 - Agrupamento por ticket respeitando o estilo configurado (Prioritária / Combinadas / Múltiplas)
 - Botão **Assumir** para tickets na aba Novos — atribui o técnico sem abrir o chamado
 - "Marcar tudo como lido" por aba ativa
 - Toggle "Mostrar lidas" para consultar histórico
-- Refresh automático a cada 30 segundos
+- Refresh automático a cada 60 segundos
 
 #### Limpeza automática inteligente
 - Chamados mesclados/deletados removidos automaticamente do sino
 - Ator removido do ticket para de receber notificações
+- Itens que o usuário não pode mais ler no GLPI somem do sino
 - Grupo desatribuído: membros param de receber notificações
 - Notificações de usuários inativos/deletados removidas periodicamente
 - Notificações de entidades sem acesso filtradas automaticamente
@@ -234,10 +240,12 @@ Acessível pelo botão "Ver todas" no sino:
 | Tipos de notificação | Chamados, Mudanças, Problemas, Tarefas de projeto |
 | Canal | Atribuído a mim / Atribuído ao meu grupo |
 | Som por fila | Novos, Meus, Equipe, Demais, Encerrados |
-| Notificar chamados que tenho acesso | Aba Demais — apenas perfis com permissão STEAL |
+| Notificar chamados que tenho acesso | Aba Demais — apenas perfis com o direito "Ver todos os chamados" |
 | Estilo de mensagem | Prioritária / Combinadas / Múltiplas alterações |
 | Mostrar resolvidos/fechados | Ligar/desligar individualmente |
 | Exibição de encerrados | Separados ou Unificados |
+| Forma do painel | Cartão no canto / Gaveta lateral / Lista compacta |
+| Tema | Igual ao GLPI / Claro / Escuro |
 
 #### 7 filas de notificação
 
@@ -264,7 +272,7 @@ Acessível pelo botão "Ver todas" no sino:
 
 ### Instalação
 
-1. Baixe o arquivo zip da [última release](https://github.com/RicardoBarboza/glpi-plugin-notifier-plus/releases)
+1. Baixe o arquivo zip da [última release](https://github.com/tsathler/glpi-notifier-plus-perf/releases)
 2. Extraia o conteúdo em uma pasta temporária
 3. Copie a pasta `notifier/` para `[GLPI]/plugins/`
 4. Acesse **Configuração → Plugins** no GLPI
@@ -285,7 +293,7 @@ Acessível pelo botão "Ver todas" no sino:
 
 ### Permissões
 
-A aba **Demais** e o toggle "Notificar movimentações" são visíveis apenas para usuários com direito **STEAL** em chamados (bit 16384): Super-Admin, Admin, Supervisor, Beholder.
+A aba **Demais** e o toggle "Notificar movimentações" são visíveis apenas para usuários com o direito **Ver todos os chamados** (READALL).
 
 ---
 

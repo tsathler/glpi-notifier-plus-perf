@@ -9,6 +9,14 @@ if (!defined('GLPI_ROOT')) {
 header('Content-Type: application/json');
 Session::checkLoginUser();
 
+// A bare GET (e.g. an <img> in a ticket) must not change data; GLPI core
+// already checks the CSRF token on POST.
+if ($_SERVER['REQUEST_METHOD'] !== 'POST' && ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') !== 'XMLHttpRequest') {
+    http_response_code(403);
+    echo json_encode(['success' => false]);
+    return;
+}
+
 $users_id = (int)Session::getLoginUserID();
 
 global $DB;
@@ -17,6 +25,7 @@ $DB->update(
     ['is_read' => 1, 'date_mod' => date('Y-m-d H:i:s')],
     [
         'users_id' => $users_id,
+        'itemtype' => 'Ticket',
         'is_read'  => 0,
         'items_id' => new QuerySubQuery([
             'SELECT' => 'id',

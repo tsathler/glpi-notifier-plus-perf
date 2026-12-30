@@ -6,6 +6,124 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-30
+
+### Added
+- Three layouts for the bell panel, chosen in the preferences: corner card
+  (default), side drawer and compact list.
+- Theme preference: same as GLPI (default), light or dark. It applies to the
+  panel, the preferences and the notifications page.
+- The panel shows a loading message, and an error with "Try again" when the
+  list cannot be loaded. Before, it stayed blank.
+
+### Changed
+- New look for the bell, the preferences and the notifications page, readable
+  on every GLPI palette, on phones and with the keyboard (Escape closes the
+  panel).
+- The notifications page shows one row per item instead of a 12-column table
+  that did not fit the screen. The requester and the text excerpt were removed;
+  the priority only shows from "High" up.
+- The notifications page follows the "ended tickets display" preference.
+- Titles no longer start with "[Ticket #1]": the number has its own place.
+- Per-type, sound per queue and less used preferences are collapsed.
+
+### Removed
+- GLPI 10 support: the minimum version is 11.0.0, as the README already said.
+- `js/` and `css/`, exact copies of the files in `public/`.
+- Unused methods, and the unused `unread` count in the `mark*.php` responses.
+
+### Fixed
+- The "notify others" recipients and the "Others" tab used the STEAL right bit
+  (16384) instead of READALL (1024): users who can see all tickets got no
+  notifications, while users with only STEAL got titles from the whole entity.
+- Approvals: the validator (user or group) is notified on GLPI 11, accepted
+  approvals notify the actors, and editing a pending request no longer says
+  "accepted". The notifications page tells accepted from refused.
+- Notifications page: "mark as read" acted on the ticket with the same number
+  when used on a change, problem or project task, and did nothing on
+  unassigned tickets.
+- Notifications page: priority labels were inverted.
+- Opening an assigned ticket no longer stores a false "New unassigned ticket".
+- Refusing a solution notifies again: GLPI does not fire a solution hook for it,
+  so nobody was told.
+- Groups: members of a parent group with recursive membership are notified for
+  its child groups, as in GLPI. Before, it was the other way round.
+- Private tasks and followups no longer notify requesters or requester groups.
+- "Mark all as read" in the bell works on the "Ended" tab and sends one request.
+- Notifications page: page count with the "multiple" message style.
+- Solved tickets without assignee no longer appear in the "New" tab.
+- "Item updated" no longer depends on who edited the item before.
+- Upgrading from the original plugin failed when `update_message_style` was missing.
+- Editing or completing a task, or editing a followup, is no longer announced as
+  a new one. On a task edit only a newly named technician or group is notified.
+- The group in charge of a task is notified.
+- "Mark all as read" no longer touches notifications of entities not on screen.
+- Removing a person or a group from an item keeps the notifications of whoever
+  is still an actor by another path.
+- Changing the e-mail options of an assignee is no longer a new assignment.
+- Deleting an approval request removes its "Validation requested" notification.
+- Actions by e-mail or automatic actions: authors no longer get their own
+  message, and the last editor is no longer skipped by mistake.
+- Two different messages about the same item within 60 seconds are both kept.
+- "Notify others" also works when the author is the only actor of the item.
+- Changes, problems and project tasks in the trash leave the bell.
+- The cleanup of old notifications runs regularly, and counts the days since the
+  ticket was closed or solved, not since the notification was created.
+- Turning on "show resolved/closed" no longer marks changes, problems or project
+  tasks with the same number as read.
+- Bell counters: they match the notifications page, include items of users who
+  cannot see all tickets, and a hidden tab is no longer kept selected. The last
+  tab used is remembered (it never was).
+- Sound: rings for notifications that arrive between two pages, once across
+  browser tabs, and turning it off takes effect without a reload.
+- Preferences: saving is blocked until they load, errors are shown, and options
+  hidden from the user keep their value.
+- Expired sessions and failed requests show a message on the notifications page,
+  and the bell resumes when the user comes back to the tab.
+- Late answers no longer replace the current list.
+- Notifications page: the "Event" column shows what happened, "Expand" appears
+  only when there is something to expand, and hidden resolved/closed items are
+  not listed or counted.
+- English, French, Spanish and Dutch users no longer see Portuguese texts.
+  Status and priority names come from GLPI.
+- The bell can be used with the keyboard, and items can be opened in a new tab.
+- The "nothing here" message was cut off behind the panel footer.
+- Each event has its own icon and colour, and tickets waiting for approval show
+  their status.
+- The limit of 200 recipients also covers unassigned tickets, transfers and
+  "notify others". Actors come first; the other technicians still see a new
+  unassigned ticket in the bell.
+- Fewer queries when the bell opens: read access is checked in one query per
+  item type instead of several per item.
+
+### Security
+- "Assign to me" (`ajax/assignme.php`) now checks that the user can read the
+  ticket and may assign it to themselves. Before, any central user could become
+  the assigned technician of any ticket, including closed ones or tickets in
+  other entities.
+- The notifications page no longer shows the text of private tasks.
+- `ajax/markreadreactive.php` checks that the user can read the ticket. Before,
+  any logged-in user could store a notification for any ticket and then read its
+  title, description and requester on the notifications page. The page also
+  checks the read right before showing item details.
+- Unassigned items are only announced to, and listed for, technicians whose
+  profile can see them ("view all", or "view new tickets" for new tickets).
+- The bell and the page hide items sent because of a profile right that the
+  current profile no longer has.
+- The `ajax/mark*.php` endpoints refuse a plain GET: an image in a ticket could
+  mark the notifications of whoever opened it as read.
+- The bell and the page only show items the user can still read in GLPI. Before,
+  whoever left a group, or was replaced on a task, kept seeing the title and the
+  current status. A technician with a task on a ticket that GLPI does not let
+  them open no longer sees that notification either.
+- Leaving the team of a project task removes its notifications.
+- Users of the self-service interface no longer get the names of technicians
+  from the plugin endpoints: their entity may hide them.
+- Private followups and tasks only notify assignees whose profile can see
+  private ones.
+- "Assign to me": two people taking the same ticket at once no longer both
+  become assignees.
+
 ## [1.4.1] - 2026-11-18
 
 ### Changed
@@ -141,6 +259,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Versão inicial.
 
-[Unreleased]: https://github.com/tsathler/glpi-notifier-plus-perf/compare/v1.4.1...HEAD
+[Unreleased]: https://github.com/tsathler/glpi-notifier-plus-perf/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/tsathler/glpi-notifier-plus-perf/compare/v1.4.1...v1.5.0
 [1.4.1]: https://github.com/tsathler/glpi-notifier-plus-perf/compare/v1.4.0...v1.4.1
 [1.4.0]: https://github.com/RicardoBarboza/glpi-plugin-notifier-plus/releases/tag/v1.4.0
