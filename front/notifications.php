@@ -263,7 +263,8 @@ $show_closed    = (bool)($prefs['show_closed'] ?? 1);
 
     function buildRow(item, count, isSub) {
         var dt           = formatDate(item.date_creation);
-        var label        = eventLabels[item.event] || item.event;
+        // An answered approval can be accepted or refused: only the message tells which.
+        var label        = item.event === 'validation_done' ? item.message : (eventLabels[item.event] || item.event);
         var cls          = 'notifier-page-event-' + (item.event || 'updated');
         var actorDisplay = item.actor_name || '';
         var borderColor  = borderColors[item.event] || '#378ADD';
@@ -300,7 +301,7 @@ $show_closed    = (bool)($prefs['show_closed'] ?? 1);
             eventCell += ' <span style="font-size:10px;background:rgba(255,255,255,.15);color:#b0bec5;padding:1px 5px;border-radius:3px;margin-left:4px;">' + count + 'x</span>';
         }
 
-        var row = '<tr class="' + rowCls + '" style="' + rowStyle + (isSub ? 'padding-left:20px;opacity:0.85;' : '') + '" data-id="' + item.id + '" data-read="' + (item.is_read ? 1 : 0) + '" data-items-id="' + item.items_id + '">';
+        var row = '<tr class="' + rowCls + '" style="' + rowStyle + (isSub ? 'padding-left:20px;opacity:0.85;' : '') + '" data-id="' + item.id + '" data-read="' + (item.is_read ? 1 : 0) + '" data-items-id="' + item.items_id + '" data-itemtype="' + esc(item.itemtype) + '">';
         row += '<td class="fw-500">' + (isSub ? '&nbsp;&nbsp;&nbsp;↳ ' : '') + esc(item.title) + '</td>';
         row += '<td class="text-muted">' + (item.items_id ? '#'+item.items_id : '') + '</td>';
         row += '<td><div class="notifier-date-line1">' + dt.date + '</div><div class="notifier-date-line2">' + dt.time + '</div></td>';
@@ -330,8 +331,8 @@ $show_closed    = (bool)($prefs['show_closed'] ?? 1);
     }
 
     function buildPrioBadge(priority) {
-        var prioLabels = {1:'Muito alta',2:'Alta',3:'Média',4:'Baixa',5:'Muito baixa',6:'Nenhuma'};
-        var prioColors = {1:'#E24B4A',2:'#EF9F27',3:'#378ADD',4:'#1D9E75',5:'#888780',6:'#888780'};
+        var prioLabels = {1:'Muito baixa',2:'Baixa',3:'Média',4:'Alta',5:'Muito alta',6:'Crítica'};
+        var prioColors = {1:'#888780',2:'#1D9E75',3:'#378ADD',4:'#EF9F27',5:'#E24B4A',6:'#E24B4A'};
         var label = prioLabels[priority] || '';
         var color = prioColors[priority] || '#888780';
         return label ? '<span style="background:' + color + '20;color:' + color + ';font-size:11px;font-weight:500;padding:2px 7px;border-radius:4px;white-space:nowrap;">' + label + '</span>' : '';
@@ -432,15 +433,21 @@ $show_closed    = (bool)($prefs['show_closed'] ?? 1);
     }
 
     function toggleRead(id, isRead, row, btn) {
+        // Negative ids are unassigned tickets without a stored row (same rule as the bell).
+        if (id < 0) {
+            fetch(notifierBase + '/ajax/markreadreactive.php?tickets_id=' + (-id), { credentials: 'same-origin' })
+                .then(function() { load(); });
+            return;
+        }
         getCsrf(function(token) {
             var endpoint = isRead
                 ? notifierBase + '/ajax/markunread.php'
                 : notifierBase + '/ajax/markread.php';
-            // Pass ticket_id to mark ALL notifications of this ticket at once
+            // Pass ticket_id + itemtype to mark ALL notifications of this item at once
             var ticketId = row.dataset.itemsId || '';
             var body = 'id=' + id + '&_glpi_csrf_token=' + token;
             if (!isRead && ticketId) {
-                body += '&ticket_id=' + ticketId;
+                body += '&ticket_id=' + ticketId + '&itemtype=' + encodeURIComponent(row.dataset.itemtype);
             }
             fetch(endpoint, {
                 method: 'POST',

@@ -13,3 +13,4 @@
 # Keep repository-only files out of `git archive` release zips.
 .gitattributes export-ignore
 .github        export-ignore
+tests          export-ignore

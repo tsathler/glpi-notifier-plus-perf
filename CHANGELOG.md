@@ -12,11 +12,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the assigned technician of any ticket, including closed ones or tickets in
   other entities.
 - The notifications page no longer shows the text of private tasks.
+- `ajax/markreadreactive.php` checks that the user can read the ticket. Before,
+  any logged-in user could store a notification for any ticket and then read its
+  title, description and requester on the notifications page. The page also
+  checks the read right before showing item details.
+- Unassigned items are only announced to, and listed for, technicians whose
+  profile can see them ("view all", or "view new tickets" for new tickets).
 
 ### Fixed
 - The "notify others" recipients and the "Others" tab used the STEAL right bit
   (16384) instead of READALL (1024): users who can see all tickets got no
   notifications, while users with only STEAL got titles from the whole entity.
+- Approvals: the validator (user or group) is notified on GLPI 11, accepted
+  approvals notify the actors, and editing a pending request no longer says
+  "accepted". The notifications page tells accepted from refused.
+- Notifications page: "mark as read" acted on the ticket with the same number
+  when used on a change, problem or project task, and did nothing on
+  unassigned tickets.
+- Notifications page: priority labels were inverted.
+- Opening an assigned ticket no longer stores a false "New unassigned ticket".
 
 ## [1.4.1] - 2026-11-18
 

@@ -5,6 +5,7 @@ namespace GlpiPlugin\Notifier;
 use CommonDBTM;
 use CommonITILObject;
 use CommonITILActor;
+use CommonITILValidation;
 use Session;
 use Ticket;
 use Change;
@@ -387,7 +388,8 @@ class Notification extends CommonDBTM
             // We check for assignees specifically, not just any actor
             // (requesters/observers are always present but not assignees).
             if (!self::hasAssignee($item)) {
-                $targets = self::collectAllTechnicians((int)($item->fields['entities_id'] ?? 0));
+                // Actors keep their notification even without the right to see all tickets.
+                $targets = self::collectAllTechnicians($item, (int)($item->fields['entities_id'] ?? 0)) + $targets;
                 unset($targets[self::actionAuthor($item)]);
                 $message = __('New unassigned ticket', 'notifier');
             } else {
@@ -1160,50 +1162,70 @@ class Notification extends CommonDBTM
         return $allowedEntities;
     }
 
-    private static function collectAllTechnicians(int $entities_id = 0): array
+    // GLPI 11 has a dedicated right to see new tickets; GLPI 10 grants it with READASSIGN.
+    private static function newTicketRight(): int
+    {
+        return defined('Ticket::READNEWTICKET') ? (int)constant('Ticket::READNEWTICKET') : Ticket::READASSIGN;
+    }
+
+    private static function collectAllTechnicians(CommonDBTM $item, int $entities_id): array
+    {
+        $right      = strtolower($item::getType()); // ticket, change, problem
+        $rightsMask = Ticket::READALL;
+        if ($right === 'ticket' && (int)($item->fields['status'] ?? 0) === Ticket::INCOMING) {
+            $rightsMask |= self::newTicketRight();
+        }
+
+        return array_fill_keys(self::findTechnicians($right, $rightsMask, $entities_id), 'broadcast');
+    }
+
+    /**
+     * IDs of the active users with a central (technician) profile that covers
+     * the entity and has at least one of the rights in $rightsMask.
+     *
+     * @return int[]
+     */
+    private static function findTechnicians(string $right, int $rightsMask, int $entities_id, bool $onlyNotifyOthers = false): array
     {
         global $DB;
 
-        $users = [];
-
-        // Build entity filter: include the entity and all its ancestors
-        // so that recursive profiles (is_recursive=1) on parent entities are also matched.
-        $entityIds = [0]; // 0 = root, always included
+        // Include all ancestors so that recursive profiles (is_recursive=1)
+        // on parent entities are also matched. 0 = root, always included.
+        $entityIds = [0];
         if ($entities_id > 0) {
             $entityIds[] = $entities_id;
-            // Add all ancestor entities
-            $ancestors = getAncestorsOf('glpi_entities', $entities_id);
-            foreach ($ancestors as $eid) {
+            foreach (getAncestorsOf('glpi_entities', $entities_id) as $eid) {
                 $entityIds[] = (int)$eid;
             }
         }
         $entityIn = implode(',', array_unique($entityIds));
+        $prefJoin = $onlyNotifyOthers
+            ? 'INNER JOIN glpi_plugin_notifier_preferences AS pref ON pref.users_id = u.id AND pref.notify_others = 1'
+            : '';
 
-        // Fetch all active users who have at least one profile that grants
-        // access to the central (technician) interface in the item's entity.
         $result = $DB->doQuery("
-            SELECT DISTINCT gu.users_id
-            FROM glpi_profiles_users AS gu
-            INNER JOIN glpi_profiles AS p ON p.id = gu.profiles_id
-            INNER JOIN glpi_users AS u ON u.id = gu.users_id
+            SELECT DISTINCT u.id
+            FROM glpi_users AS u
+            INNER JOIN glpi_profiles_users AS pu ON pu.users_id = u.id
+            INNER JOIN glpi_profiles AS p ON p.id = pu.profiles_id
+            INNER JOIN glpi_profilerights AS pr ON pr.profiles_id = p.id
+            {$prefJoin}
             WHERE p.interface = 'central'
             AND u.is_active = 1
             AND u.is_deleted = 0
-            AND u.id > 0
+            AND pr.name = '{$right}'
+            AND (pr.rights & {$rightsMask}) <> 0
             AND (
-                (gu.entities_id = {$entities_id} )
-                OR (gu.is_recursive = 1 AND gu.entities_id IN ({$entityIn}))
+                pu.entities_id = {$entities_id}
+                OR (pu.is_recursive = 1 AND pu.entities_id IN ({$entityIn}))
             )
         ");
 
+        $ids = [];
         while ($row = $result->fetch_assoc()) {
-            $uid = (int)$row['users_id'];
-            if ($uid > 0) {
-                $users[$uid] = 'broadcast';
-            }
+            $ids[] = (int)$row['id'];
         }
-
-        return $users;
+        return $ids;
     }
 
     private static function formatItemTitle(CommonDBTM $item): string
@@ -1335,59 +1357,13 @@ class Notification extends CommonDBTM
      */
     private static function collectOtherTechnicians(array $existingTargets, string $itemtype, int $entities_id = 0): array
     {
-        global $DB;
-
-        $rightMap = [
-            'Ticket'  => 'ticket',
-            'Change'  => 'change',
-            'Problem' => 'problem',
-        ];
-        $right = $rightMap[$itemtype] ?? null;
-        if ($right === null) {
+        if (!in_array($itemtype, ['Ticket', 'Change', 'Problem'], true)) {
             return [];
         }
 
-        // Build entity filter
-        $entityIds = [0];
-        if ($entities_id > 0) {
-            $entityIds[] = $entities_id;
-            $ancestors = getAncestorsOf('glpi_entities', $entities_id);
-            foreach ($ancestors as $eid) {
-                $entityIds[] = (int)$eid;
-            }
-        }
-        $entityIn = implode(',', array_unique($entityIds));
+        $ids = self::findTechnicians(strtolower($itemtype), Ticket::READALL, $entities_id, true);
 
-        // Get all active technicians with notify_others = 1 who have access to the item's entity
-        $result = $DB->doQuery("
-            SELECT DISTINCT u.id
-            FROM glpi_users AS u
-            INNER JOIN glpi_profiles_users AS pu ON pu.users_id = u.id
-            INNER JOIN glpi_profiles AS p ON p.id = pu.profiles_id
-            INNER JOIN glpi_profilerights AS pr ON pr.profiles_id = p.id
-            LEFT JOIN glpi_plugin_notifier_preferences AS pref ON pref.users_id = u.id
-            WHERE p.interface = 'central'
-            AND u.is_active = 1
-            AND u.is_deleted = 0
-            AND u.id > 0
-            AND pr.name = '{$right}'
-            AND (pr.rights & " . \Ticket::READALL . ") = " . \Ticket::READALL . "
-            AND pref.notify_others = 1
-            AND (
-                (pu.entities_id = {$entities_id})
-                OR (pu.is_recursive = 1 AND pu.entities_id IN ({$entityIn}))
-            )
-        ");
-
-        $users = [];
-        while ($row = $result->fetch_assoc()) {
-            $uid = (int)$row['id'];
-            if ($uid > 0 && !isset($existingTargets[$uid])) {
-                $users[$uid] = 'other';
-            }
-        }
-
-        return $users;
+        return array_diff_key(array_fill_keys($ids, 'other'), $existingTargets);
     }
 
     /**
@@ -1522,17 +1498,21 @@ class Notification extends CommonDBTM
     /**
      * Handle TicketValidation / ChangeValidation events.
      *
-     * ITEM_ADD  (status=waiting) → notify the validator (users_id_validate)
+     * ITEM_ADD, or status back to waiting → notify the validator (user or group)
      * ITEM_UPDATE (status changed to accepted/refused) → notify actors of the parent item
-     *
-     * Validation status constants (CommonITILValidation):
-     *   1 = WAITING, 2 = ACCEPTED, 4 = REFUSED
      */
     private static function handleValidation(CommonDBTM $item): void
     {
+        global $DB;
+
         $type     = $item::getType();
         $isCreate = empty($item->updates ?? []);
-        $status   = (int)($item->fields['status'] ?? 1);
+        $status   = (int)($item->fields['status'] ?? 0);
+
+        // Other edits (e.g. the request comment) are not a request nor an answer.
+        if (!$isCreate && !in_array('status', $item->updates, true)) {
+            return;
+        }
 
         $parentMap = [
             'TicketValidation' => ['parent' => 'Ticket', 'fk' => 'tickets_id'],
@@ -1557,16 +1537,32 @@ class Notification extends CommonDBTM
         $baseUrl = $map['parent']::getFormURLWithID($parentId, false);
         $actor   = self::actionAuthor($item);
 
-        if ($isCreate || $status === 1) {
-            // New validation requested — notify the validator
-            $validatorId = (int)($item->fields['users_id_validate'] ?? 0);
-            if ($validatorId > 0 && $validatorId !== $actor) {
+        if ($isCreate || $status === CommonITILValidation::WAITING) {
+            // GLPI 11 stores the validator in itemtype_target/items_id_target;
+            // GLPI 10 only has users_id_validate.
+            $targetType = $item->fields['itemtype_target'] ?? 'User';
+            $targetId   = (int)($item->fields['items_id_target'] ?? $item->fields['users_id_validate'] ?? 0);
+            $validators = [];
+            if ($targetType === 'User') {
+                $validators[$targetId] = 'direct';
+            } elseif ($targetType === 'Group' && $targetId > 0) {
+                $members = $DB->request([
+                    'SELECT' => ['users_id'],
+                    'FROM'   => 'glpi_groups_users',
+                    'WHERE'  => ['groups_id' => $targetId],
+                ]);
+                foreach ($members as $row) {
+                    $validators[(int)$row['users_id']] = 'group';
+                }
+            }
+            unset($validators[$actor]);
+            foreach ($validators as $uid => $channel) {
                 self::insert([
-                    'users_id' => $validatorId,
+                    'users_id' => $uid,
                     'itemtype' => $map['parent'],
                     'items_id' => $parentId,
                     'event'    => self::EVENT_VALIDATION_ASKED,
-                    'channel'  => 'direct',
+                    'channel'  => $channel,
                     'title'    => $title,
                     'message'  => __('Validation requested', 'notifier'),
                     'url'      => $baseUrl,
@@ -1576,10 +1572,10 @@ class Notification extends CommonDBTM
         }
 
         // Validation answered (accepted or refused) — notify actors of the parent
-        if (in_array($status, [2, 4], true)) {
+        if (in_array($status, [CommonITILValidation::ACCEPTED, CommonITILValidation::REFUSED], true)) {
             $targets = self::collectActorsForItil($parent);
             unset($targets[$actor]);
-            $message = $status === 2
+            $message = $status === CommonITILValidation::ACCEPTED
                 ? __('Validation accepted', 'notifier')
                 : __('Validation refused', 'notifier');
 
@@ -1609,7 +1605,7 @@ class Notification extends CommonDBTM
 
         if (!self::hasAssignee($item)) {
             // No assignee — broadcast to all technicians of the destination entity
-            $targets = self::collectAllTechnicians($new_entities_id);
+            $targets = self::collectAllTechnicians($item, $new_entities_id);
             unset($targets[$actor]);
             foreach ($targets as $uid => $channel) {
                 self::insert([
@@ -2098,6 +2094,11 @@ class Notification extends CommonDBTM
     {
         global $DB;
 
+        $canSeeAll = (bool)Session::haveRight('ticket', Ticket::READALL);
+        if (!$canSeeAll && !Session::haveRight('ticket', self::newTicketRight())) {
+            return [];
+        }
+
         // Check user has a central interface profile
         $profileCheck = $DB->request([
             'COUNT'      => 'cpt',
@@ -2120,7 +2121,7 @@ class Notification extends CommonDBTM
         $sevenDaysAgo = date('Y-m-d H:i:s', strtotime('-7 days'));
 
         $where = [
-            't.status'        => ['<>', 6],
+            't.status'        => $canSeeAll ? ['<>', 6] : Ticket::INCOMING,
             't.is_deleted'    => 0,
             't.date_creation' => ['>', $sevenDaysAgo],
             'tech.id'         => null,
@@ -2339,8 +2340,12 @@ class Notification extends CommonDBTM
 
         // Insert a new read row
         $ticket = new \Ticket();
-        if (!$ticket->getFromDB($tickets_id)) {
+        if (!$ticket->getFromDB($tickets_id) || !$ticket->can($tickets_id, READ)) {
             return false;
+        }
+        // The bell calls this for every opened ticket: only unassigned ones need a row.
+        if (self::hasAssignee($ticket)) {
+            return true;
         }
         $name = \Toolbox::substr((string)($ticket->fields['name'] ?? ''), 0, 180);
         if ($name === '') {

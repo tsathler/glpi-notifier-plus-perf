@@ -111,9 +111,12 @@ function getTicketMeta(string $type, int $id): array {
     global $DB, $ticketMeta;
     $key = $type . ':' . $id;
     if (isset($ticketMeta[$key])) return $ticketMeta[$key];
-    $meta = ['priority' => 0, 'entity' => '', 'requester' => ''];
+    $meta = ['priority' => 0, 'entity' => '', 'requester' => '', 'can_read' => false];
     $tbl = ['Ticket' => 'glpi_tickets', 'Change' => 'glpi_changes', 'Problem' => 'glpi_problems'];
     if (!isset($tbl[$type])) return $ticketMeta[$key] = $meta;
+    // A stored notification does not prove the user may still read the item.
+    $meta['can_read'] = (new $type())->can($id, READ);
+    if (!$meta['can_read']) return $ticketMeta[$key] = $meta;
     $rs = $DB->request(['SELECT' => ['priority', 'entities_id'], 'FROM' => $tbl[$type], 'WHERE' => ['id' => $id], 'LIMIT' => 1]);
     if ($row = $rs->current()) {
         $meta['priority'] = (int)($row['priority'] ?? 0);
@@ -136,7 +139,7 @@ function getTicketMeta(string $type, int $id): array {
 
 function enrichItem(array $item): array {
     $meta = getTicketMeta($item['itemtype'] ?? '', (int)($item['items_id'] ?? 0));
-    $item['content']   = getEventContent($item);
+    $item['content']   = $meta['can_read'] ? getEventContent($item) : '';
     $item['priority']  = $meta['priority'];
     $item['entity']    = $meta['entity'];
     $item['requester'] = $meta['requester'];
