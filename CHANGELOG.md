@@ -6,6 +6,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-30
+
 ### Security
 - "Assign to me" (`ajax/assignme.php`) now checks that the user can read the
   ticket and may assign it to themselves. Before, any central user could become
@@ -219,6 +221,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Versão inicial.
 
-[Unreleased]: https://github.com/tsathler/glpi-notifier-plus-perf/compare/v1.4.1...HEAD
+[Unreleased]: https://github.com/tsathler/glpi-notifier-plus-perf/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/tsathler/glpi-notifier-plus-perf/compare/v1.4.1...v1.5.0
 [1.4.1]: https://github.com/tsathler/glpi-notifier-plus-perf/compare/v1.4.0...v1.4.1
 [1.4.0]: https://github.com/RicardoBarboza/glpi-plugin-notifier-plus/releases/tag/v1.4.0
