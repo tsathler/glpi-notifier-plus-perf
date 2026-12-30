@@ -23,7 +23,6 @@ $all_items = $show_read
     ? GlpiPlugin\Notifier\Notification::getForUserIncludingRead($users_id, 500)
     : GlpiPlugin\Notifier\Notification::getForUser($users_id, 500);
 
-$can_see_others = GlpiPlugin\Notifier\Notification::canSeeOthers($users_id);
 $prefs          = GlpiPlugin\Notifier\Notification::getPreferences($users_id);
 $update_style   = $prefs['update_message_style'] ?? 'priority';
 
@@ -49,7 +48,9 @@ foreach ($all_items as $item) {
 }
 
 // Filter by tab, type, period
-$valid_tabs = ['all', 'new', 'mine', 'team', 'other', 'resolved', 'closed'];
+$byTab['ended'] = $byTab['resolved'] + $byTab['closed'];
+$valid_tabs = ['all', 'new', 'mine', 'team', 'other', 'resolved', 'closed', 'ended'];
+$categories = $tab === 'ended' ? ['resolved', 'closed'] : [$tab];
 if (!in_array($tab, $valid_tabs, true)) $tab = 'all';
 
 $cutoff = 0;
@@ -57,9 +58,9 @@ if ($period === 'today') $cutoff = strtotime('today');
 elseif ($period === 'week')  $cutoff = time() - 7 * 86400;
 elseif ($period === 'month') $cutoff = time() - 30 * 86400;
 
-$filtered = array_values(array_filter($all_items, function($item) use ($tab, $show_read, $status, $period, $cutoff) {
+$filtered = array_values(array_filter($all_items, function($item) use ($tab, $categories, $show_read, $status, $period, $cutoff) {
     if (!$show_read && $item['is_read']) return false;
-    if ($tab !== 'all' && ($item['category'] ?? '') !== $tab) return false;
+    if ($tab !== 'all' && !in_array($item['category'] ?? '', $categories, true)) return false;
     if ($status !== '' && (string)($item['ticket_status'] ?? '') !== $status) return false;
     if ($period !== '' && $cutoff > 0 && strtotime($item['date_creation']) < $cutoff) return false;
     return true;
@@ -79,76 +80,30 @@ $total_pages  = max(1, (int)ceil($total_groups / $per_page));
 $page         = min($page, $total_pages);
 $paged_keys   = array_slice($groupOrder, ($page - 1) * $per_page, $per_page);
 
-global $DB;
-
-function getEventContent(array $item): string {
-    global $DB;
-    $type = $item['itemtype'] ?? ''; $id = (int)($item['items_id'] ?? 0); $event = $item['event'] ?? '';
-    if ($id <= 0 || $type === '') return '';
-    if ($event === 'commented') {
-        $rs = $DB->request(['SELECT' => ['content'], 'FROM' => 'glpi_itilfollowups',
-            'WHERE' => ['itemtype' => $type, 'items_id' => $id, 'is_private' => 0], 'ORDER' => ['date DESC'], 'LIMIT' => 1]);
-        if ($row = $rs->current()) return mb_substr(strip_tags(html_entity_decode($row['content'] ?? '')), 0, 120);
-    }
-    if (in_array($event, ['solution', 'solution_refused'], true)) {
-        $rs = $DB->request(['SELECT' => ['content'], 'FROM' => 'glpi_itilsolutions',
-            'WHERE' => ['itemtype' => $type, 'items_id' => $id], 'ORDER' => ['id DESC'], 'LIMIT' => 1]);
-        if ($row = $rs->current()) return mb_substr(strip_tags(html_entity_decode($row['content'] ?? '')), 0, 120);
-    }
-    if ($event === 'task_added') {
-        $tm = ['Ticket' => 'glpi_tickettasks', 'Change' => 'glpi_changetasks', 'Problem' => 'glpi_problemtasks'];
-        $fk = ['Ticket' => 'tickets_id', 'Change' => 'changes_id', 'Problem' => 'problems_id'];
-        if (isset($tm[$type])) {
-            $rs = $DB->request(['SELECT' => ['content'], 'FROM' => $tm[$type], 'WHERE' => [$fk[$type] => $id, 'is_private' => 0], 'ORDER' => ['id DESC'], 'LIMIT' => 1]);
-            if ($row = $rs->current()) return mb_substr(strip_tags(html_entity_decode($row['content'] ?? '')), 0, 120);
-        }
-    }
-    $tbl = ['Ticket' => 'glpi_tickets', 'Change' => 'glpi_changes', 'Problem' => 'glpi_problems'];
-    if (isset($tbl[$type])) {
-        $rs = $DB->request(['SELECT' => ['content'], 'FROM' => $tbl[$type], 'WHERE' => ['id' => $id], 'LIMIT' => 1]);
-        if ($row = $rs->current()) return mb_substr(strip_tags(html_entity_decode($row['content'] ?? '')), 0, 120);
-    }
-    return '';
-}
-
 // Item metadata cache, so the same item is not queried twice
 $ticketMeta = [];
 function getTicketMeta(string $type, int $id): array {
     global $DB, $ticketMeta;
     $key = $type . ':' . $id;
     if (isset($ticketMeta[$key])) return $ticketMeta[$key];
-    $meta = ['priority' => 0, 'entity' => '', 'requester' => '', 'can_read' => false];
+    $meta = ['priority' => 0, 'entity' => ''];
     $tbl = ['Ticket' => 'glpi_tickets', 'Change' => 'glpi_changes', 'Problem' => 'glpi_problems'];
     if (!isset($tbl[$type])) return $ticketMeta[$key] = $meta;
     // A stored notification does not prove the user may still read the item.
-    $meta['can_read'] = (new $type())->can($id, READ);
-    if (!$meta['can_read']) return $ticketMeta[$key] = $meta;
+    if (!(new $type())->can($id, READ)) return $ticketMeta[$key] = $meta;
     $rs = $DB->request(['SELECT' => ['priority', 'entities_id'], 'FROM' => $tbl[$type], 'WHERE' => ['id' => $id], 'LIMIT' => 1]);
     if ($row = $rs->current()) {
         $meta['priority'] = (int)($row['priority'] ?? 0);
         $entRs = $DB->request(['SELECT' => ['name'], 'FROM' => 'glpi_entities', 'WHERE' => ['id' => (int)$row['entities_id']], 'LIMIT' => 1]);
         if ($entRow = $entRs->current()) $meta['entity'] = $entRow['name'] ?? '';
     }
-    $lm = ['Ticket' => ['t' => 'glpi_tickets_users', 'fk' => 'tickets_id'],
-           'Change' => ['t' => 'glpi_changes_users',  'fk' => 'changes_id'],
-           'Problem'=> ['t' => 'glpi_problems_users', 'fk' => 'problems_id']];
-    $l = $lm[$type];
-    $rq = $DB->request(['SELECT' => ['u.firstname', 'u.realname', 'u.name'],
-        'FROM' => $l['t'] . ' AS tu', 'INNER JOIN' => ['glpi_users AS u' => ['ON' => ['u' => 'id', 'tu' => 'users_id']]],
-        'WHERE' => [$l['fk'] => $id, 'tu.type' => 1], 'LIMIT' => 1]);
-    if ($rqRow = $rq->current()) {
-        $full = trim(($rqRow['firstname'] ?? '') . ' ' . ($rqRow['realname'] ?? ''));
-        $meta['requester'] = $full ?: ($rqRow['name'] ?? '');
-    }
     return $ticketMeta[$key] = $meta;
 }
 
 function enrichItem(array $item): array {
     $meta = getTicketMeta($item['itemtype'] ?? '', (int)($item['items_id'] ?? 0));
-    $item['content']   = $meta['can_read'] ? getEventContent($item) : '';
-    $item['priority']  = $meta['priority'];
-    $item['entity']    = $meta['entity'];
-    $item['requester'] = $meta['requester'];
+    $item['priority'] = $meta['priority'];
+    $item['entity']   = $meta['entity'];
     return $item;
 }
 
@@ -187,8 +142,4 @@ echo json_encode([
     'per_page'             => $per_page,
     'total_pages'          => $total_pages,
     'unread_by_tab'        => $byTab,
-    'can_see_others'       => $can_see_others,
-    'show_resolved'        => (bool)($prefs['show_resolved'] ?? 1),
-    'show_closed'          => (bool)($prefs['show_closed'] ?? 1),
-    'update_message_style' => $update_style,
 ]);

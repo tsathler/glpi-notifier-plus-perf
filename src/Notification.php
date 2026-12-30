@@ -2,6 +2,7 @@
 
 namespace GlpiPlugin\Notifier;
 
+use Glpi\Search\Provider\SQLProvider;
 use CommonDBTM;
 use CommonITILObject;
 use CommonITILActor;
@@ -63,6 +64,14 @@ class Notification extends CommonDBTM
     // subscription — every event is still stored, the filter applies at
     // read time so flipping a flag back on resurfaces history.
 
+    // Allowed values of the text preferences, default first.
+    private const PREFERENCE_CHOICES = [
+        'update_message_style'  => ['priority', 'combined', 'multiple'],
+        'resolved_closed_style' => ['separate', 'ended'],
+        'panel_layout'          => ['card', 'drawer', 'compact'],
+        'panel_theme'           => ['auto', 'light', 'dark'],
+    ];
+
     public static function getDefaultPreferences(): array
     {
         return [
@@ -84,6 +93,8 @@ class Notification extends CommonDBTM
             'show_resolved'             => 1,
             'show_closed'               => 1,
             'resolved_closed_style'     => 'separate',
+            'panel_layout'              => 'card',
+            'panel_theme'               => 'auto',
             'update_message_style'      => 'priority',
         ];
     }
@@ -115,7 +126,7 @@ class Notification extends CommonDBTM
         if (!$row) {
             return self::$prefsCache[$users_id] = $prefs;
         }
-        $stringCols = ['update_message_style', 'resolved_closed_style'];
+        $stringCols = array_keys(self::PREFERENCE_CHOICES);
         foreach ($prefs as $k => $_default) {
             if (array_key_exists($k, $row)) {
                 if (in_array($k, $stringCols, true)) {
@@ -136,22 +147,14 @@ class Notification extends CommonDBTM
             return false;
         }
 
-        $allowed = array_keys(self::getDefaultPreferences());
-        $stringCols = ['update_message_style', 'resolved_closed_style'];
-        $validStyles = ['priority', 'combined', 'multiple'];
-        $validResolvedClosedStyles = ['separate', 'ended'];
         $row = ['users_id' => $users_id];
-        foreach ($allowed as $col) {
-            if (in_array($col, $stringCols, true)) {
-                if ($col === 'resolved_closed_style') {
-                    $val = $input[$col] ?? 'separate';
-                    $row[$col] = in_array($val, $validResolvedClosedStyles, true) ? $val : 'separate';
-                } else {
-                    $val = $input[$col] ?? 'priority';
-                    $row[$col] = in_array($val, $validStyles, true) ? $val : 'priority';
-                }
+        foreach (array_keys(self::getDefaultPreferences()) as $col) {
+            $choices = self::PREFERENCE_CHOICES[$col] ?? null;
+            if ($choices !== null) {
+                $value     = $input[$col] ?? '';
+                $row[$col] = in_array($value, $choices, true) ? $value : $choices[0];
             } else {
-                $row[$col] = isset($input[$col]) && (int)$input[$col] ? 1 : 0;
+                $row[$col] = !empty($input[$col]) ? 1 : 0;
             }
         }
         $row['date_mod'] = date('Y-m-d H:i:s');
@@ -329,7 +332,9 @@ class Notification extends CommonDBTM
     {
         unset($targets[$actor]);
         $id = (int)$parent->fields['id'];
-        foreach ($targets as $uid => $channel) {
+        // Performance guard: at most 200 recipients. Technicians left out of a new
+        // ticket still see it in the bell (getUnassignedTicketsForUser).
+        foreach (array_slice($targets, 0, 200, true) as $uid => $channel) {
             self::insert([
                 'users_id'       => $uid,
                 'actor_users_id' => $actor,
@@ -375,19 +380,14 @@ class Notification extends CommonDBTM
         $targets = self::collectActorsForItil($item);
         unset($targets[$actor]);
 
-        // Performance guard: cap notifications at 200 recipients
-        if (count($targets) > 200) {
-            $targets = array_slice($targets, 0, 200, true);
-        }
-
         if ($isCreate) {
             // If no assignee (type=ASSIGN) is linked yet, broadcast to all
             // active technicians so the new ticket doesn't go unnoticed.
             // We check for assignees specifically, not just any actor
             // (requesters/observers are always present but not assignees).
             if (!self::hasAssignee($item)) {
-                // Actors keep their notification even without the right to see all tickets.
-                $targets = self::collectAllTechnicians($item, (int)($item->fields['entities_id'] ?? 0)) + $targets;
+                // Actors come first, so that the recipient limit never drops them.
+                $targets = array_replace($targets, self::collectAllTechnicians($item, (int)($item->fields['entities_id'] ?? 0)));
                 $message = __('New unassigned ticket', 'notifier');
             } else {
                 $message = __('New item concerning you', 'notifier');
@@ -465,8 +465,7 @@ class Notification extends CommonDBTM
         $message   = __('New followup', 'notifier');
         $isPrivate = (bool)($item->fields['is_private'] ?? false);
 
-        // Private followups: only assignees, never requesters or observers.
-        $targets = self::collectActorsForItil($parent, $isPrivate);
+        $targets = self::collectChildTargets($item, $parent);
         self::notify($targets, $parent, self::EVENT_COMMENTED, $message, $actor);
         if (!$isPrivate) {
             self::notifyOthers($targets, $parent, self::EVENT_COMMENTED, $message, $actor);
@@ -499,10 +498,9 @@ class Notification extends CommonDBTM
             $targets[(int)$item->fields['users_id_tech']] = 'direct';
         }
 
-        // Private tasks: only assignees, never requesters or observers.
         $isPrivate = (bool)($item->fields['is_private'] ?? false);
         if (empty($updates)) {
-            $targets += self::collectActorsForItil($parent, $isPrivate);
+            $targets += self::collectChildTargets($item, $parent);
         }
         if ($newGroup) {
             $targets += array_fill_keys(self::groupMembers([(int)($item->fields['groups_id_tech'] ?? 0)]), 'group');
@@ -646,6 +644,19 @@ class Notification extends CommonDBTM
         }
 
         return $users + array_fill_keys(self::groupMembers($groups), 'group');
+    }
+
+    /**
+     * Actors to tell about a followup or task. Private ones: only assignees
+     * whose profile can see private notes, never requesters or observers.
+     */
+    private static function collectChildTargets(CommonDBTM $child, CommonDBTM $parent): array
+    {
+        if (empty($child->fields['is_private'])) {
+            return self::collectActorsForItil($parent);
+        }
+        $readers = self::findTechnicians($child::$rightname, $child::SEEPRIVATE, (int)($parent->fields['entities_id'] ?? 0));
+        return array_intersect_key(self::collectActorsForItil($parent, true), array_flip($readers));
     }
 
     private static function collectProjectTaskMembers(int $taskId): array
@@ -1218,8 +1229,9 @@ class Notification extends CommonDBTM
             }
         }
 
-        // Actor display names
-        if (!empty($actorIds)) {
+        // Actor display names. Not in the self-service interface: its entity may
+        // hide the names of the support agents (anonymize_support_agents).
+        if (!empty($actorIds) && Session::getCurrentInterface() !== 'helpdesk') {
             $rs = $DB->request([
                 'SELECT' => ['id', 'name', 'firstname', 'realname'],
                 'FROM'   => 'glpi_users',
@@ -1314,25 +1326,51 @@ class Notification extends CommonDBTM
     }
 
     /**
-     * Rows sent because of a profile right (not because the user is an actor)
-     * must disappear when the current profile no longer allows reading the item.
-     * shortcut: 3-4 queries per item for users without the "see all" right; do it
-     * in one SQL query if such users pile up hundreds of unread rows.
+     * Drops the rows of items the user can no longer read: a stored
+     * notification does not prove it (left the group, other profile...).
+     * One query per item type, with the rule GLPI uses for its own lists.
+     *
+     * @param array<int,array<string,mixed>> $rows
+     * @return array<int,array<string,mixed>>
      */
-    private static function canStillRead(array $row): bool
+    private static function keepReadable(array $rows): array
     {
-        $type = $row['itemtype'];
-        if (
-            !in_array($type, ['Ticket', 'Change', 'Problem'], true)
-            || in_array($row['channel'], ['direct', 'group'], true)
-            || Session::haveRight(strtolower($type), Ticket::READALL)
-        ) {
-            return true;
+        global $DB;
+
+        $idsByType = [];
+        foreach ($rows as $row) {
+            $idsByType[$row['itemtype']][(int)$row['items_id']] = true;
         }
 
-        static $cache = [];
-        $id = (int)$row['items_id'];
-        return $cache[$type][$id] ??= (new $type())->can($id, READ);
+        $tables = ['Ticket' => 'glpi_tickets', 'Change' => 'glpi_changes', 'Problem' => 'glpi_problems'];
+        foreach ($idsByType as $type => $ids) {
+            if (!isset($tables[$type])) {
+                // shortcut: a few queries per project task (the list rule of GLPI
+                // hides tasks from their own team); batch it if users pile up hundreds.
+                foreach (array_keys($ids) as $id) {
+                    $idsByType[$type][$id] = (new $type())->can($id, READ);
+                }
+                continue;
+            }
+            if (Session::haveRight(strtolower($type), Ticket::READALL)) {
+                continue;
+            }
+            $joined   = [];
+            $criteria = SQLProvider::getDefaultJoinCriteria($type, $tables[$type], $joined);
+            $criteria['SELECT']   = "{$tables[$type]}.id";
+            $criteria['DISTINCT'] = true;
+            $criteria['FROM']     = $tables[$type];
+            $criteria['WHERE']    = [
+                "{$tables[$type]}.id" => array_keys($ids),
+                SQLProvider::getDefaultWhereCriteria($type),
+            ];
+            $idsByType[$type] = [];
+            foreach ($DB->request($criteria) as $item) {
+                $idsByType[$type][(int)$item['id']] = true;
+            }
+        }
+
+        return array_values(array_filter($rows, fn($row) => !empty($idsByType[$row['itemtype']][(int)$row['items_id']])));
     }
 
     public static function getForUser(int $users_id, int $limit = 100, bool $include_read = false): array
@@ -1391,10 +1429,9 @@ class Notification extends CommonDBTM
 
         $rawRows = [];
         while ($row = $rs->fetch_assoc()) {
-            if (self::canStillRead($row)) {
-                $rawRows[] = $row;
-            }
+            $rawRows[] = $row;
         }
+        $rawRows = self::keepReadable($rawRows);
 
         // Load everything the rows need in a fixed number of queries instead
         // of several queries per row (actor, status and category lookups).
@@ -1414,7 +1451,8 @@ class Notification extends CommonDBTM
                 'items_id'      => $itemsId,
                 'event'         => $row['event'],
                 'channel'       => $row['channel'],
-                'title'         => $row['title'],
+                // Stored as "[Ticket #1] name"; the number is shown on its own.
+                'title'         => preg_replace('/^\[\w+ #\d+\] /', '', $row['title']),
                 'message'       => $row['message'],
                 'url'           => $row['url'],
                 'is_read'       => (bool)$row['is_read'],
@@ -1553,7 +1591,7 @@ class Notification extends CommonDBTM
                 'itemtype'      => 'Ticket',
                 'items_id'      => $ticketId,
                 'event'         => self::EVENT_CREATED,
-                'title'         => sprintf('[Ticket #%d] %s', $ticketId, $name),
+                'title'         => $name,
                 'message'       => __('New unassigned ticket', 'notifier'),
                 'url'           => Ticket::getFormURLWithID($ticketId, false),
                 'is_read'       => $isRead,
@@ -1788,13 +1826,18 @@ class Notification extends CommonDBTM
             'Group_Ticket'  => ['Group', 'Ticket', 'tickets_id'],
             'Change_Group'  => ['Group', 'Change', 'changes_id'],
             'Group_Problem' => ['Group', 'Problem', 'problems_id'],
+            'ProjectTaskTeam' => [(string)($item->fields['itemtype'] ?? ''), 'ProjectTask', 'projecttasks_id'],
         ];
         if (isset($actorMap[$type])) {
             [$memberType, $parentType, $fk] = $actorMap[$type];
-            $members = self::usersFromTarget($memberType, (int)($item->fields[$memberType === 'User' ? 'users_id' : 'groups_id'] ?? 0));
+            $memberField = $type === 'ProjectTaskTeam' ? 'items_id' : ($memberType === 'User' ? 'users_id' : 'groups_id');
+            $members = self::usersFromTarget($memberType, (int)($item->fields[$memberField] ?? 0));
             $parent  = self::loadParent($parentType, (int)($item->fields[$fk] ?? 0));
             if ($parent !== null) {
-                $removed = array_diff_key($members, self::collectActorsForItil($parent));
+                $remaining = $parentType === 'ProjectTask'
+                    ? self::collectProjectTaskMembers((int)$parent->fields['id'])
+                    : self::collectActorsForItil($parent);
+                $removed = array_diff_key($members, $remaining);
                 if (!empty($removed)) {
                     $DB->delete('glpi_plugin_notifier_notifications', [
                         'itemtype' => $parentType,

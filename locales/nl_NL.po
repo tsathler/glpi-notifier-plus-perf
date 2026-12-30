@@ -74,9 +74,6 @@ msgstr "Instellingen"
 msgid "Notification preferences"
 msgstr "Notificatievoorkeuren"
 
-msgid "Choose which updates you want to receive. Direct updates are about items assigned to you; group updates are about items assigned to one of your groups."
-msgstr "Kies welke updates je wilt ontvangen. Directe updates gaan over items die aan jou zijn toegewezen; groepupdates gaan over items die aan een van je groepen zijn toegewezen."
-
 msgid "Assigned to me"
 msgstr "Aan mij toegewezen"
 
@@ -194,9 +191,6 @@ msgstr "van"
 msgid "unread"
 msgstr "ongelezen"
 
-msgid "Open ticket"
-msgstr "Ticket openen"
-
 msgid "All periods"
 msgstr "Alle perioden"
 
@@ -211,21 +205,6 @@ msgstr "Laatste 30 dagen"
 
 msgid "Show read"
 msgstr "Gelezen tonen"
-
-msgid "Date / Time"
-msgstr "Datum / Tijd"
-
-msgid "Type"
-msgstr "Type"
-
-msgid "User"
-msgstr "Gebruiker"
-
-msgid "Actions"
-msgstr "Acties"
-
-msgid "N°"
-msgstr "Nr"
 
 msgid "Invalid parameters"
 msgstr "Ongeldige parameters"
@@ -278,24 +257,6 @@ msgstr "Je voorkeuren konden niet worden opgeslagen."
 msgid "All statuses"
 msgstr "Alle statussen"
 
-msgid "Event"
-msgstr "Gebeurtenis"
-
-msgid "Details"
-msgstr "Details"
-
-msgid "New ticket"
-msgstr "Nieuw ticket"
-
-msgid "Assignment"
-msgstr "Toewijzing"
-
-msgid "Validation answered"
-msgstr "Validatie beantwoord"
-
-msgid "Updated"
-msgstr "Bijgewerkt"
-
 msgid "The request failed. Reload the page: your session may have expired."
 msgstr "Het verzoek is mislukt. Laad de pagina opnieuw: je sessie is mogelijk verlopen."
 
@@ -315,3 +276,63 @@ msgid "Notification"
 msgid_plural "Notifications"
 msgstr[0] "Notificatie"
 msgstr[1] "Notificaties"
+
+msgid "Could not load the notifications."
+msgstr "De notificaties konden niet worden geladen."
+
+msgid "Your session may have expired."
+msgstr "Je sessie is mogelijk verlopen."
+
+msgid "Try again"
+msgstr "Opnieuw proberen"
+
+msgid "Earlier"
+msgstr "Eerder"
+
+msgid "Appearance"
+msgstr "Weergave"
+
+msgid "Panel layout"
+msgstr "Indeling van het paneel"
+
+msgid "Corner card"
+msgstr "Kaart in de hoek"
+
+msgid "Side drawer"
+msgstr "Zijpaneel"
+
+msgid "Compact list"
+msgstr "Compacte lijst"
+
+msgid "Theme"
+msgstr "Thema"
+
+msgid "Same as GLPI"
+msgstr "Zelfde als GLPI"
+
+msgid "Light"
+msgstr "Licht"
+
+msgid "Dark"
+msgstr "Donker"
+
+msgid "What notifies me"
+msgstr "Waarover ik bericht krijg"
+
+msgid "Adjust by type"
+msgstr "Per type instellen"
+
+msgid "What the list shows"
+msgstr "Wat de lijst toont"
+
+msgid "Advanced"
+msgstr "Geavanceerd"
+
+msgid "Period"
+msgstr "Periode"
+
+msgid "Items per page"
+msgstr "Items per pagina"
+
+msgid "Open in a new tab"
+msgstr "Openen in een nieuw tabblad"

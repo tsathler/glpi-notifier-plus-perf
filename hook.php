@@ -66,6 +66,8 @@ function plugin_notifier_install(): bool
             `show_resolved`               TINYINT NOT NULL DEFAULT 1,
             `show_closed`                 TINYINT NOT NULL DEFAULT 1,
             `resolved_closed_style`       VARCHAR(10) NOT NULL DEFAULT 'separate',
+            `panel_layout`                VARCHAR(10) NOT NULL DEFAULT 'card',
+            `panel_theme`                 VARCHAR(10) NOT NULL DEFAULT 'auto',
             `date_mod`                    TIMESTAMP NULL DEFAULT NULL,
             PRIMARY KEY (`users_id`)
         ) ENGINE=InnoDB DEFAULT CHARSET={$default_charset} COLLATE={$default_collation} ROW_FORMAT=DYNAMIC";
@@ -121,6 +123,18 @@ function plugin_notifier_install(): bool
             $DB->doQuery(
                 "ALTER TABLE `glpi_plugin_notifier_preferences`
                  ADD COLUMN `resolved_closed_style` VARCHAR(10) NOT NULL DEFAULT 'separate' AFTER `show_closed`"
+            );
+        }
+        if (!$DB->fieldExists('glpi_plugin_notifier_preferences', 'panel_layout')) {
+            $DB->doQuery(
+                "ALTER TABLE `glpi_plugin_notifier_preferences`
+                 ADD COLUMN `panel_layout` VARCHAR(10) NOT NULL DEFAULT 'card' AFTER `resolved_closed_style`"
+            );
+        }
+        if (!$DB->fieldExists('glpi_plugin_notifier_preferences', 'panel_theme')) {
+            $DB->doQuery(
+                "ALTER TABLE `glpi_plugin_notifier_preferences`
+                 ADD COLUMN `panel_theme` VARCHAR(10) NOT NULL DEFAULT 'auto' AFTER `panel_layout`"
             );
         }
     }

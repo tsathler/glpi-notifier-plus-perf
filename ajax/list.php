@@ -49,6 +49,8 @@ echo json_encode([
     'show_resolved'        => (bool)($prefs['show_resolved'] ?? 1),
     'show_closed'          => (bool)($prefs['show_closed'] ?? 1),
     'resolved_closed_style'=> $prefs['resolved_closed_style'] ?? 'separate',
+    'panel_layout'         => $prefs['panel_layout'] ?? 'card',
+    'panel_theme'          => $prefs['panel_theme'] ?? 'auto',
     'sound_enabled'        => (bool)($prefs['sound_enabled'] ?? 1),
     'sound_new'            => (bool)($prefs['sound_new'] ?? 1),
     'sound_mine'           => (bool)($prefs['sound_mine'] ?? 1),

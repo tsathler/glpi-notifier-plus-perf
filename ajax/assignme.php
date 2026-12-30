@@ -7,6 +7,8 @@ if (!defined('GLPI_ROOT')) {
     include(dirname(__DIR__, 3) . '/inc/includes.php');
 }
 
+global $DB;
+
 header('Content-Type: application/json');
 
 Session::checkLoginUser();
@@ -24,6 +26,13 @@ if ($items_id <= 0 || !in_array($itemtype, ['Ticket', 'Change', 'Problem'], true
 // Only Ticket supports direct assignment via Ticket_User for now
 if ($itemtype !== 'Ticket') {
     echo json_encode(['success' => false, 'message' => __('Item type not supported', 'notifier')]);
+    exit;
+}
+
+// Two people taking the same ticket at once: only the first one goes on. MySQL
+// frees the lock when the request ends.
+if (!$DB->getLock("notifier_assign_$items_id")) {
+    echo json_encode(['success' => false, 'message' => __('Could not assign the ticket', 'notifier')]);
     exit;
 }
 

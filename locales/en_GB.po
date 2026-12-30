@@ -74,9 +74,6 @@ msgstr "Settings"
 msgid "Notification preferences"
 msgstr "Notification preferences"
 
-msgid "Choose which updates you want to receive. Direct updates are about items assigned to you; group updates are about items assigned to one of your groups."
-msgstr "Choose which updates you want to receive. Direct updates are about items assigned to you; group updates are about items assigned to one of your groups."
-
 msgid "Assigned to me"
 msgstr "Assigned to me"
 
@@ -194,9 +191,6 @@ msgstr "of"
 msgid "unread"
 msgstr "unread"
 
-msgid "Open ticket"
-msgstr "Open ticket"
-
 msgid "All periods"
 msgstr "All periods"
 
@@ -211,21 +205,6 @@ msgstr "Last 30 days"
 
 msgid "Show read"
 msgstr "Show read"
-
-msgid "Date / Time"
-msgstr "Date / Time"
-
-msgid "Type"
-msgstr "Type"
-
-msgid "User"
-msgstr "User"
-
-msgid "Actions"
-msgstr "Actions"
-
-msgid "N°"
-msgstr "N°"
 
 msgid "Invalid parameters"
 msgstr "Invalid parameters"
@@ -278,24 +257,6 @@ msgstr "Could not save your preferences."
 msgid "All statuses"
 msgstr "All statuses"
 
-msgid "Event"
-msgstr "Event"
-
-msgid "Details"
-msgstr "Details"
-
-msgid "New ticket"
-msgstr "New ticket"
-
-msgid "Assignment"
-msgstr "Assignment"
-
-msgid "Validation answered"
-msgstr "Validation answered"
-
-msgid "Updated"
-msgstr "Updated"
-
 msgid "The request failed. Reload the page: your session may have expired."
 msgstr "The request failed. Reload the page: your session may have expired."
 
@@ -315,3 +276,63 @@ msgid "Notification"
 msgid_plural "Notifications"
 msgstr[0] "Notification"
 msgstr[1] "Notifications"
+
+msgid "Could not load the notifications."
+msgstr "Could not load the notifications."
+
+msgid "Your session may have expired."
+msgstr "Your session may have expired."
+
+msgid "Try again"
+msgstr "Try again"
+
+msgid "Earlier"
+msgstr "Earlier"
+
+msgid "Appearance"
+msgstr "Appearance"
+
+msgid "Panel layout"
+msgstr "Panel layout"
+
+msgid "Corner card"
+msgstr "Corner card"
+
+msgid "Side drawer"
+msgstr "Side drawer"
+
+msgid "Compact list"
+msgstr "Compact list"
+
+msgid "Theme"
+msgstr "Theme"
+
+msgid "Same as GLPI"
+msgstr "Same as GLPI"
+
+msgid "Light"
+msgstr "Light"
+
+msgid "Dark"
+msgstr "Dark"
+
+msgid "What notifies me"
+msgstr "What notifies me"
+
+msgid "Adjust by type"
+msgstr "Adjust by type"
+
+msgid "What the list shows"
+msgstr "What the list shows"
+
+msgid "Advanced"
+msgstr "Advanced"
+
+msgid "Period"
+msgstr "Period"
+
+msgid "Items per page"
+msgstr "Items per page"
+
+msgid "Open in a new tab"
+msgstr "Open in a new tab"

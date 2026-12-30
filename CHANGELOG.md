@@ -8,22 +8,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.5.0] - 2026-12-30
 
-### Security
-- "Assign to me" (`ajax/assignme.php`) now checks that the user can read the
-  ticket and may assign it to themselves. Before, any central user could become
-  the assigned technician of any ticket, including closed ones or tickets in
-  other entities.
-- The notifications page no longer shows the text of private tasks.
-- `ajax/markreadreactive.php` checks that the user can read the ticket. Before,
-  any logged-in user could store a notification for any ticket and then read its
-  title, description and requester on the notifications page. The page also
-  checks the read right before showing item details.
-- Unassigned items are only announced to, and listed for, technicians whose
-  profile can see them ("view all", or "view new tickets" for new tickets).
-- The bell and the page hide items sent because of a profile right that the
-  current profile no longer has.
-- The `ajax/mark*.php` endpoints refuse a plain GET: an image in a ticket could
-  mark the notifications of whoever opened it as read.
+### Added
+- Three layouts for the bell panel, chosen in the preferences: corner card
+  (default), side drawer and compact list.
+- Theme preference: same as GLPI (default), light or dark. It applies to the
+  panel, the preferences and the notifications page.
+- The panel shows a loading message, and an error with "Try again" when the
+  list cannot be loaded. Before, it stayed blank.
+
+### Changed
+- New look for the bell, the preferences and the notifications page, readable
+  on every GLPI palette, on phones and with the keyboard (Escape closes the
+  panel).
+- The notifications page shows one row per item instead of a 12-column table
+  that did not fit the screen. The requester and the text excerpt were removed;
+  the priority only shows from "High" up.
+- The notifications page follows the "ended tickets display" preference.
+- Titles no longer start with "[Ticket #1]": the number has its own place.
+- Per-type, sound per queue and less used preferences are collapsed.
+
+### Removed
+- GLPI 10 support: the minimum version is 11.0.0, as the README already said.
+- `js/` and `css/`, exact copies of the files in `public/`.
+- Unused methods, and the unused `unread` count in the `mark*.php` responses.
 
 ### Fixed
 - The "notify others" recipients and the "Others" tab used the STEAL right bit
@@ -80,11 +87,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - English, French, Spanish and Dutch users no longer see Portuguese texts.
   Status and priority names come from GLPI.
 - The bell can be used with the keyboard, and items can be opened in a new tab.
+- The "nothing here" message was cut off behind the panel footer.
+- Each event has its own icon and colour, and tickets waiting for approval show
+  their status.
+- The limit of 200 recipients also covers unassigned tickets, transfers and
+  "notify others". Actors come first; the other technicians still see a new
+  unassigned ticket in the bell.
+- Fewer queries when the bell opens: read access is checked in one query per
+  item type instead of several per item.
 
-### Removed
-- GLPI 10 support: the minimum version is 11.0.0, as the README already said.
-- `js/` and `css/`, exact copies of the files in `public/`.
-- Unused methods, and the unused `unread` count in the `mark*.php` responses.
+### Security
+- "Assign to me" (`ajax/assignme.php`) now checks that the user can read the
+  ticket and may assign it to themselves. Before, any central user could become
+  the assigned technician of any ticket, including closed ones or tickets in
+  other entities.
+- The notifications page no longer shows the text of private tasks.
+- `ajax/markreadreactive.php` checks that the user can read the ticket. Before,
+  any logged-in user could store a notification for any ticket and then read its
+  title, description and requester on the notifications page. The page also
+  checks the read right before showing item details.
+- Unassigned items are only announced to, and listed for, technicians whose
+  profile can see them ("view all", or "view new tickets" for new tickets).
+- The bell and the page hide items sent because of a profile right that the
+  current profile no longer has.
+- The `ajax/mark*.php` endpoints refuse a plain GET: an image in a ticket could
+  mark the notifications of whoever opened it as read.
+- The bell and the page only show items the user can still read in GLPI. Before,
+  whoever left a group, or was replaced on a task, kept seeing the title and the
+  current status. A technician with a task on a ticket that GLPI does not let
+  them open no longer sees that notification either.
+- Leaving the team of a project task removes its notifications.
+- Users of the self-service interface no longer get the names of technicians
+  from the plugin endpoints: their entity may hide them.
+- Private followups and tasks only notify assignees whose profile can see
+  private ones.
+- "Assign to me": two people taking the same ticket at once no longer both
+  become assignees.
 
 ## [1.4.1] - 2026-11-18
 

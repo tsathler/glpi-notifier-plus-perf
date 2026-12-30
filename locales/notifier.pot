@@ -84,9 +84,6 @@ msgstr ""
 msgid "Notification preferences"
 msgstr ""
 
-msgid "Choose which updates you want to receive. Direct updates are about items assigned to you; group updates are about items assigned to one of your groups."
-msgstr ""
-
 msgid "Assigned to me"
 msgstr ""
 
@@ -207,9 +204,6 @@ msgstr ""
 msgid "unread"
 msgstr ""
 
-msgid "Open ticket"
-msgstr ""
-
 msgid "All periods"
 msgstr ""
 
@@ -223,21 +217,6 @@ msgid "Last 30 days"
 msgstr ""
 
 msgid "Show read"
-msgstr ""
-
-msgid "Date / Time"
-msgstr ""
-
-msgid "Type"
-msgstr ""
-
-msgid "User"
-msgstr ""
-
-msgid "Actions"
-msgstr ""
-
-msgid "N°"
 msgstr ""
 
 msgid "Invalid parameters"
@@ -285,24 +264,6 @@ msgstr ""
 msgid "All statuses"
 msgstr ""
 
-msgid "Event"
-msgstr ""
-
-msgid "Details"
-msgstr ""
-
-msgid "New ticket"
-msgstr ""
-
-msgid "Assignment"
-msgstr ""
-
-msgid "Validation answered"
-msgstr ""
-
-msgid "Updated"
-msgstr ""
-
 msgid "The request failed. Reload the page: your session may have expired."
 msgstr ""
 
@@ -319,3 +280,63 @@ msgid "Notification"
 msgid_plural "Notifications"
 msgstr[0] ""
 msgstr[1] ""
+
+msgid "Could not load the notifications."
+msgstr ""
+
+msgid "Your session may have expired."
+msgstr ""
+
+msgid "Try again"
+msgstr ""
+
+msgid "Earlier"
+msgstr ""
+
+msgid "Appearance"
+msgstr ""
+
+msgid "Panel layout"
+msgstr ""
+
+msgid "Corner card"
+msgstr ""
+
+msgid "Side drawer"
+msgstr ""
+
+msgid "Compact list"
+msgstr ""
+
+msgid "Theme"
+msgstr ""
+
+msgid "Same as GLPI"
+msgstr ""
+
+msgid "Light"
+msgstr ""
+
+msgid "Dark"
+msgstr ""
+
+msgid "What notifies me"
+msgstr ""
+
+msgid "Adjust by type"
+msgstr ""
+
+msgid "What the list shows"
+msgstr ""
+
+msgid "Advanced"
+msgstr ""
+
+msgid "Period"
+msgstr ""
+
+msgid "Items per page"
+msgstr ""
+
+msgid "Open in a new tab"
+msgstr ""

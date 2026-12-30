@@ -77,9 +77,6 @@ msgstr "Configurações"
 msgid "Notification preferences"
 msgstr "Preferências de notificação"
 
-msgid "Choose which updates you want to receive. Direct updates are about items assigned to you; group updates are about items assigned to one of your groups."
-msgstr "Escolha quais atualizações deseja receber. Atualizações diretas são sobre itens atribuídos a você; atualizações de grupo são sobre itens atribuídos a um dos seus grupos."
-
 msgid "Assigned to me"
 msgstr "Atribuído a mim"
 
@@ -200,9 +197,6 @@ msgstr "de"
 msgid "unread"
 msgstr "não lidas"
 
-msgid "Open ticket"
-msgstr "Abrir chamado"
-
 msgid "All periods"
 msgstr "Todos os períodos"
 
@@ -217,21 +211,6 @@ msgstr "Últimos 30 dias"
 
 msgid "Show read"
 msgstr "Mostrar lidas"
-
-msgid "Date / Time"
-msgstr "Data / Hora"
-
-msgid "Type"
-msgstr "Tipo"
-
-msgid "User"
-msgstr "Usuário"
-
-msgid "Actions"
-msgstr "Ações"
-
-msgid "N°"
-msgstr "Nº"
 
 msgid "Invalid parameters"
 msgstr "Parâmetros inválidos"
@@ -278,24 +257,6 @@ msgstr "Não foi possível salvar suas preferências."
 msgid "All statuses"
 msgstr "Todos os status"
 
-msgid "Event"
-msgstr "Evento"
-
-msgid "Details"
-msgstr "Detalhe"
-
-msgid "New ticket"
-msgstr "Novo chamado"
-
-msgid "Assignment"
-msgstr "Atribuição"
-
-msgid "Validation answered"
-msgstr "Validação respondida"
-
-msgid "Updated"
-msgstr "Atualizado"
-
 msgid "The request failed. Reload the page: your session may have expired."
 msgstr "A solicitação falhou. Recarregue a página: sua sessão pode ter expirado."
 
@@ -312,3 +273,63 @@ msgid "Notification"
 msgid_plural "Notifications"
 msgstr[0] "Notificação"
 msgstr[1] "Notificações"
+
+msgid "Could not load the notifications."
+msgstr "Não foi possível carregar as notificações."
+
+msgid "Your session may have expired."
+msgstr "Sua sessão pode ter expirado."
+
+msgid "Try again"
+msgstr "Tentar de novo"
+
+msgid "Earlier"
+msgstr "Anteriores"
+
+msgid "Appearance"
+msgstr "Aparência"
+
+msgid "Panel layout"
+msgstr "Forma do painel"
+
+msgid "Corner card"
+msgstr "Cartão no canto"
+
+msgid "Side drawer"
+msgstr "Gaveta lateral"
+
+msgid "Compact list"
+msgstr "Lista compacta"
+
+msgid "Theme"
+msgstr "Tema"
+
+msgid "Same as GLPI"
+msgstr "Igual ao GLPI"
+
+msgid "Light"
+msgstr "Claro"
+
+msgid "Dark"
+msgstr "Escuro"
+
+msgid "What notifies me"
+msgstr "O que me avisa"
+
+msgid "Adjust by type"
+msgstr "Ajustar por tipo"
+
+msgid "What the list shows"
+msgstr "O que aparece na lista"
+
+msgid "Advanced"
+msgstr "Avançado"
+
+msgid "Period"
+msgstr "Período"
+
+msgid "Items per page"
+msgstr "Itens por página"
+
+msgid "Open in a new tab"
+msgstr "Abrir em nova aba"

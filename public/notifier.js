@@ -50,6 +50,12 @@
         markAsRead:          'Mark as read',
         noNotifications:     'No notifications',
         noNotificationsHint: "You're all caught up.",
+        loading:             'Loading...',
+        listFailed:          'Could not load the notifications.',
+        listFailedHint:      'Your session may have expired.',
+        retry:               'Try again',
+        today:               'Today',
+        earlier:             'Earlier',
         minimize:            'Minimize',
         expand:              'Expand notifications',
         tabAll:              'All',
@@ -63,7 +69,20 @@
         settings:            'Settings',
         viewAll:             'View all',
         preferencesTitle:    'Notification preferences',
-        preferencesIntro:    'Choose which updates you want to receive. Direct updates are about items assigned to you; group updates are about items assigned to one of your groups.',
+        prefAppearance:      'Appearance',
+        prefLayout:          'Panel layout',
+        layoutCard:          'Corner card',
+        layoutDrawer:        'Side drawer',
+        layoutCompact:       'Compact list',
+        prefTheme:           'Theme',
+        themeAuto:           'Same as GLPI',
+        themeLight:          'Light',
+        themeDark:           'Dark',
+        prefWhat:            'What notifies me',
+        prefByType:          'Adjust by type',
+        prefList:            'What the list shows',
+        prefAdvanced:        'Advanced',
+        soundPerTab:         'Sound per queue',
         colDirect:           'Assigned to me',
         colGroup:            'Assigned to my group',
         typeTicket:          'Tickets',
@@ -90,6 +109,7 @@
         resolvedClosedEnded: 'Unified (Ended)',
         loadFailed:          'Could not load your preferences.',
         saveFailed:          'Could not save your preferences.',
+        itemTypes:           { Change: 'Change', Problem: 'Problem', ProjectTask: 'Project task' },
         ticketStatus:        { 1: 'New', 2: 'Processing (assigned)', 3: 'Processing (planned)', 4: 'Pending', 5: 'Solved', 6: 'Closed' }
     };
 
@@ -107,7 +127,11 @@
         canSeeOthers: false,
         showResolved: true,
         showClosed: true,
-        resolvedClosedStyle: 'separate'
+        resolvedClosedStyle: 'separate',
+        layout: 'card',
+        theme: 'auto',
+        loaded: false,
+        failed: false
     };
 
     // ------------------------------------------------------------------ utils
@@ -156,10 +180,9 @@
         // GLPI TIMESTAMP "2026-04-14 13:37:00" — treat as local.
         var d = new Date(dateStr.replace(' ', 'T'));
         var diff = (Date.now() - d.getTime()) / 1000;
-        if (diff < 60)    return Math.floor(diff) + 's';
-        if (diff < 3600)  return Math.floor(diff / 60) + 'm';
-        if (diff < 86400) return Math.floor(diff / 3600) + 'h';
-        return Math.floor(diff / 86400) + 'd';
+        if (diff < 3600)  return Math.max(1, Math.floor(diff / 60)) + ' min';
+        if (diff < 86400) return Math.floor(diff / 3600) + ' h';
+        return Math.floor(diff / 86400) + ' d';
     }
 
     function loadTab() {
@@ -174,60 +197,66 @@
 
     // ---------------------------------------------------------------- mount
 
+    function iconButtonHtml(cls, icon, label, extra) {
+        label = escapeHtml(label);
+        return '<button type="button" class="notifier-icon-btn ' + cls + '" title="' + label + '" aria-label="' + label + '"'
+            + (extra || '') + '><i class="ti ' + icon + '"></i></button>';
+    }
+
+    var TABS = [
+        ['all', 'tabAll'], ['new', 'tabNew'], ['mine', 'tabMine'], ['team', 'tabTeam'], ['other', 'tabOther', 'others'],
+        ['resolved', 'tabResolved', 'resolved'], ['closed', 'tabClosed', 'closed'], ['ended', 'tabEnded', 'ended']
+    ];
+
     function buildBell() {
         var wrap = document.createElement('div');
-        wrap.className = 'notifier-bell-wrap';
+        wrap.className = 'notifier-ui notifier-bell-wrap';
         wrap.innerHTML = ''
             + '<button type="button" class="notifier-bell-btn" aria-label="' + escapeHtml(T.notifications) + '" aria-haspopup="true" aria-expanded="false">'
-            +   '<i class="fas fa-bell"></i>'
+            +   '<i class="ti ti-bell"></i>'
             +   '<span class="notifier-bell-badge" hidden>0</span>'
             + '</button>'
             + '<button type="button" class="notifier-bell-restore" aria-label="' + escapeHtml(T.expand) + '" title="' + escapeHtml(T.expand) + '">'
-            +   '<i class="fas fa-chevron-left"></i>'
+            +   '<i class="ti ti-chevron-left"></i>'
             + '</button>'
             + '<div class="notifier-bell-panel" role="dialog" aria-label="' + escapeHtml(T.notifications) + '" hidden>'
             +   '<div class="notifier-bell-panel-header">'
             +     '<div class="notifier-bell-panel-titlebar">'
-            +       '<span class="notifier-bell-panel-title">'
-            +         escapeHtml(T.notifications)
-            +         ' <span class="notifier-bell-panel-count">(0)</span>'
-            +       '</span>'
-            +       '<button type="button" class="notifier-bell-minimize" title="' + escapeHtml(T.minimize) + '" aria-label="' + escapeHtml(T.minimize) + '">'
-            +         '<i class="fas fa-minus"></i>'
-            +       '</button>'
+            +       '<span class="notifier-bell-panel-title">' + escapeHtml(T.notifications) + '</span>'
+            +       iconButtonHtml('notifier-bell-markall', 'ti-checks', T.markAllRead)
+            +       iconButtonHtml('notifier-bell-settings', 'ti-settings', T.settings)
+            +       iconButtonHtml('notifier-bell-minimize', 'ti-arrow-bar-to-right', T.minimize)
+            +       iconButtonHtml('notifier-bell-close', 'ti-x', T.close)
             +     '</div>'
-            +     '<div class="notifier-bell-tabs" role="tablist">'
-            +       '<button type="button" class="notifier-bell-tab" data-tab="all"  role="tab"><span class="tab-label">' + escapeHtml(T.tabAll)   + '</span><span class="tab-badge" hidden>0</span></button>'
-            +       '<button type="button" class="notifier-bell-tab" data-tab="new"  role="tab"><span class="tab-label">' + escapeHtml(T.tabNew)   + '</span><span class="tab-badge" hidden>0</span></button>'
-            +       '<button type="button" class="notifier-bell-tab" data-tab="mine" role="tab"><span class="tab-label">' + escapeHtml(T.tabMine)  + '</span><span class="tab-badge" hidden>0</span></button>'
-            +       '<button type="button" class="notifier-bell-tab" data-tab="team" role="tab"><span class="tab-label">' + escapeHtml(T.tabTeam)  + '</span><span class="tab-badge" hidden>0</span></button>'
-            +       '<button type="button" class="notifier-bell-tab notifier-tab-others" data-tab="other" role="tab"><span class="tab-label">' + escapeHtml(T.tabOther) + '</span><span class="tab-badge" hidden>0</span></button>'
-            +       '<button type="button" class="notifier-bell-tab notifier-tab-resolved" data-tab="resolved" role="tab"><span class="tab-label">' + escapeHtml(T.tabResolved) + '</span><span class="tab-badge" hidden>0</span></button>'
-            +       '<button type="button" class="notifier-bell-tab notifier-tab-closed" data-tab="closed" role="tab"><span class="tab-label">' + escapeHtml(T.tabClosed) + '</span><span class="tab-badge" hidden>0</span></button>'
-            +       '<button type="button" class="notifier-bell-tab notifier-tab-ended" data-tab="ended" role="tab"><span class="tab-label">' + escapeHtml(T.tabEnded) + '</span><span class="tab-badge" hidden>0</span></button>'
-            +       '<button type="button" class="notifier-bell-markall">' + escapeHtml(T.markAllRead) + '</button>'
+            +     '<div class="notifier-tabs" role="tablist">'
+            +       TABS.map(function(t) {
+                        return '<button type="button" class="notifier-tab notifier-bell-tab' + (t[2] ? ' notifier-tab-' + t[2] : '') + '" data-tab="' + t[0] + '" role="tab">'
+                            + '<span>' + escapeHtml(T[t[1]]) + '</span><span class="tab-badge" hidden>0</span></button>';
+                    }).join('')
             +     '</div>'
             +   '</div>'
             +   '<div class="notifier-bell-panel-body">'
             +     '<ul class="notifier-bell-list" role="list"></ul>'
-            +     '<div class="notifier-bell-empty" hidden>'
-            +       '<div class="notifier-bell-empty-art" aria-hidden="true">'
-            +         '<i class="fas fa-bell-slash"></i>'
-            +       '</div>'
-            +       '<div class="notifier-bell-empty-title">' + escapeHtml(T.noNotifications) + '</div>'
-            +       '<div class="notifier-bell-empty-hint">' + escapeHtml(T.noNotificationsHint) + '</div>'
-            +     '</div>'
+            +     '<div class="notifier-state" role="status" hidden></div>'
             +   '</div>'
-            +   '<div class="notifier-bell-panel-footer">'
-            +     '<a href="' + BASE_URL + '/front/notifications.php" class="notifier-bell-viewall">'
-            +       '<i class="fas fa-list"></i> ' + escapeHtml(T.viewAll)
-            +     '</a>'
-            +     '<button type="button" class="notifier-bell-settings" title="' + escapeHtml(T.settings) + '">'
-            +       '<i class="fas fa-cog"></i> ' + escapeHtml(T.settings)
-            +     '</button>'
-            +   '</div>'
+            +   '<a href="' + BASE_URL + '/front/notifications.php" class="notifier-bell-viewall">'
+            +     escapeHtml(T.viewAll) + ' <i class="ti ti-chevron-right"></i>'
+            +   '</a>'
             + '</div>';
         return wrap;
+    }
+
+    function setOpen(wrap, open) {
+        wrap.querySelector('.notifier-bell-panel').hidden = !open;
+        wrap.querySelector('.notifier-bell-btn').setAttribute('aria-expanded', String(open));
+        if (open) refresh();
+    }
+
+    function applyAppearance() {
+        document.querySelectorAll('.notifier-ui').forEach(function(el) {
+            el.dataset.notifierTheme = state.theme;
+        });
+        document.querySelector('.notifier-bell-wrap').dataset.layout = state.layout;
     }
 
     function setCollapsed(wrap, collapsed) {
@@ -236,11 +265,7 @@
         wrap.classList.toggle('is-collapsed', !!collapsed);
         var btn = wrap.querySelector('.notifier-bell-btn');
         if (btn) btn.setAttribute('aria-hidden', collapsed ? 'true' : 'false');
-        if (collapsed) {
-            var panel = wrap.querySelector('.notifier-bell-panel');
-            if (panel) panel.hidden = true;
-            if (btn) btn.setAttribute('aria-expanded', 'false');
-        }
+        if (collapsed) setOpen(wrap, false);
     }
 
     function isStoredCollapsed() {
@@ -253,8 +278,8 @@
         // every selector-based mount we tried had edge cases. Fixed
         // bottom-right is theme-independent and always visible.
         var bell = buildBell();
-        bell.classList.add('notifier-bell-floating');
         document.body.appendChild(bell);
+        applyAppearance();
         wireEvents(bell);
         return true;
     }
@@ -331,9 +356,6 @@
             wrap.classList.remove('has-unread');
         }
 
-        var countEl = wrap.querySelector('.notifier-bell-panel-count');
-        if (countEl) countEl.textContent = '(' + displayCount + ')';
-
         // Show/hide tabs based on state
         var othersTab = wrap.querySelector('.notifier-tab-others');
         if (othersTab) { othersTab.hidden = !state.canSeeOthers; }
@@ -387,21 +409,43 @@
             }
         });
 
-        var list  = wrap.querySelector('.notifier-bell-list');
-        var empty = wrap.querySelector('.notifier-bell-empty');
+        var list = wrap.querySelector('.notifier-bell-list');
+        var info = wrap.querySelector('.notifier-state');
         list.innerHTML = '';
 
         var items = visibleItems();
+        info.hidden = items.length > 0;
         if (!items.length) {
-            empty.hidden = false;
+            info.innerHTML = stateHtml();
             return;
         }
-        empty.hidden = true;
 
-        var groups = groupItems(items);
-        groups.forEach(function(group) {
+        var today   = new Date().toDateString();
+        var lastDay = null;
+        groupItems(items).forEach(function(group) {
+            var day = new Date(group.events[0].date_creation.replace(' ', 'T')).toDateString() === today ? T.today : T.earlier;
+            if (day !== lastDay) {
+                var li = document.createElement('li');
+                li.className = 'notifier-bell-day';
+                li.textContent = day;
+                list.appendChild(li);
+                lastDay = day;
+            }
             list.appendChild(buildGroupNode(group));
         });
+    }
+
+    function stateHtml() {
+        if (state.failed) {
+            return '<span class="notifier-ico is-error"><i class="ti ti-alert-triangle"></i></span>'
+                + '<strong>' + escapeHtml(T.listFailed) + '</strong>'
+                + '<span>' + escapeHtml(T.listFailedHint) + '</span>'
+                + '<button type="button" class="notifier-btn notifier-bell-retry">' + escapeHtml(T.retry) + '</button>';
+        }
+        if (!state.loaded) return '<span>' + escapeHtml(T.loading) + '</span>';
+        return '<span class="notifier-ico is-ok"><i class="ti ti-check"></i></span>'
+            + '<strong>' + escapeHtml(T.noNotifications) + '</strong>'
+            + '<span>' + escapeHtml(T.noNotificationsHint) + '</span>';
     }
 
     // A real link, so keyboard, middle-click and open-in-new-tab work.
@@ -415,11 +459,17 @@
     }
 
     function markReadButtonHtml() {
-        var label = escapeHtml(T.markAsRead);
-        return '<button type="button" class="notifier-bell-item-toggle"'
-            + ' title="' + label + '" aria-label="' + label + '">'
-            + '<i class="fas fa-check"></i>'
-            + '</button>';
+        return iconButtonHtml('notifier-bell-item-toggle', 'ti-check', T.markAsRead);
+    }
+
+    function eventIconHtml(event) {
+        return '<span class="notifier-ico" data-event="' + escapeHtml(event) + '"><i class="ti '
+            + (EVENT_ICONS[event] || 'ti-bell') + '"></i></span>';
+    }
+
+    function itemNumber(item) {
+        var type = T.itemTypes[item.itemtype];
+        return (type ? type + ' ' : '') + '#' + item.items_id;
     }
 
     // The bell only lists unread notifications (see visibleItems).
@@ -429,10 +479,7 @@
         var isExpanded   = batched && state.expanded.has(group.key);
 
         var li = document.createElement('li');
-        li.className = 'notifier-bell-group notifier-event-' + escapeHtml(primary.event)
-            + ' is-unread'
-            + (batched     ? ' is-batched' : '')
-            + (isExpanded  ? ' is-expanded' : '');
+        li.className = 'notifier-bell-group' + (isExpanded ? ' is-expanded' : '');
         li.dataset.key = group.key;
         li.dataset.url = group.url;
 
@@ -440,21 +487,15 @@
         var metaExtra  = '';
         if (batched) {
             var label = isExpanded ? T.collapseGroup : T.expandGroup;
-            expandHtml = '<button type="button" class="notifier-bell-group-expand"'
-                + ' data-action="expand"'
-                + ' aria-expanded="' + (isExpanded ? 'true' : 'false') + '"'
-                + ' title="' + escapeHtml(label) + '" aria-label="' + escapeHtml(label) + '">'
-                + '<i class="fas fa-chevron-down"></i>'
-                + '</button>';
-            metaExtra = ' <span class="notifier-bell-group-meta-count">· '
-                + escapeHtml(formatGroupedUpdates(group.events.length))
-                + '</span>';
+            expandHtml = iconButtonHtml('notifier-bell-group-expand', 'ti-chevron-down', label,
+                ' data-action="expand" aria-expanded="' + isExpanded + '"');
+            metaExtra = '<span>' + escapeHtml(formatGroupedUpdates(group.events.length)) + '</span>';
         }
 
         var header = document.createElement('div');
-        header.className = 'notifier-bell-item notifier-bell-group-header is-unread';
+        header.className = 'notifier-bell-item notifier-bell-group-header';
         header.innerHTML = ''
-            + '<div class="notifier-bell-item-icon"><i class="fas ' + eventIcon(primary.event) + '"></i></div>'
+            + eventIconHtml(primary.event)
             + '<div class="notifier-bell-item-body">'
             +   titleHtml(group.url, 'notifier-bell-item-title', escapeHtml(group.title))
             +   '<div class="notifier-bell-item-msg">'
@@ -463,8 +504,8 @@
             +   '</div>'
             +   '<div class="notifier-bell-item-meta">'
             +     statusBadgeHtml(primary.ticket_status)
-            +     (primary.ticket_status ? ' &nbsp;' : '')
-            +     escapeHtml(timeAgo(primary.date_creation))
+            +     '<span class="notifier-bell-item-number">' + escapeHtml(itemNumber(group)) + '</span>'
+            +     '<span>' + escapeHtml(timeAgo(primary.date_creation)) + '</span>'
             +     metaExtra
             +   '</div>'
             + '</div>'
@@ -486,13 +527,13 @@
 
     function buildSubNode(item) {
         var li = document.createElement('li');
-        li.className = 'notifier-bell-sub-item notifier-event-' + escapeHtml(item.event) + ' is-unread';
+        li.className = 'notifier-bell-sub-item';
         li.dataset.id = item.id;
         li.dataset.url = item.url;
 
         li.innerHTML = ''
-            + '<div class="notifier-bell-sub-icon"><i class="fas ' + eventIcon(item.event) + '"></i></div>'
-            + '<div class="notifier-bell-sub-body">'
+            + eventIconHtml(item.event)
+            + '<div class="notifier-bell-item-body">'
             +   titleHtml(item.url, 'notifier-bell-sub-msg',
                     (item.actor_name ? '<strong>' + escapeHtml(item.actor_name) + '</strong> ' : '')
                     + escapeHtml(item.message))
@@ -502,27 +543,23 @@
         return li;
     }
 
-    function eventIcon(event) {
-        switch (event) {
-            case 'assigned':       return 'fa-user-check';
-            case 'commented':      return 'fa-comment-dots';
-            case 'status_changed': return 'fa-arrows-rotate';
-            case 'solution':       return 'fa-lightbulb';
-            case 'task_added':     return 'fa-list-check';
-            case 'created':        return 'fa-plus';
-            case 'updated':        return 'fa-pen';
-            default:               return 'fa-bell';
-        }
-    }
-
-    var STATUS_COLORS = { 1: '#4caf50', 2: '#2196f3', 3: '#2196f3', 4: '#ff9800', 5: '#9c27b0', 6: '#607d8b' };
+    // Also read by front/notifications.php.
+    var EVENT_ICONS = window.notifierEventIcons = {
+        assigned:         'ti-user-check',
+        commented:        'ti-message-circle',
+        status_changed:   'ti-refresh',
+        solution:         'ti-bulb',
+        solution_refused: 'ti-thumb-down',
+        validation_asked: 'ti-help-circle',
+        validation_done:  'ti-circle-check',
+        task_added:       'ti-list-check',
+        created:          'ti-plus',
+        updated:          'ti-pencil'
+    };
 
     function statusBadgeHtml(status) {
-        var color = STATUS_COLORS[status];
-        if (!color) { return ''; }
-        return '<span class="notifier-status-badge" style="color:' + color + '">'
-            + '<i class="fas fa-circle"></i> ' + escapeHtml(T.ticketStatus[status])
-            + '</span>';
+        var label = T.ticketStatus[status];
+        return label ? '<span class="notifier-tag" data-status="' + Number(status) + '">' + escapeHtml(label) + '</span>' : '';
     }
 
     // GET, not POST: GLPI 11's Symfony CheckCsrfListener only runs on POST
@@ -564,16 +601,38 @@
 
     // ---------------------------------------------------------------- preferences modal
 
-    function switchHtml(pref, label, small) {
-        return '<label class="notifier-switch' + (small ? ' notifier-switch-sm' : '') + '">'
-            + '<input type="checkbox" data-pref="' + pref + '" aria-label="' + escapeHtml(label) + '" checked>'
-            + '<span class="notifier-switch-slider"></span>'
-            + '</label>';
+    function switchHtml(attr, label) {
+        return '<input type="checkbox" role="switch" class="notifier-switch" ' + attr + ' aria-label="' + escapeHtml(label) + '" checked>';
+    }
+
+    function prefRow(label, control) {
+        return '<div class="notifier-pref-row"><span>' + escapeHtml(label) + '</span>' + control + '</div>';
+    }
+
+    function prefSwitch(pref, label, context) {
+        return prefRow(label, switchHtml('data-pref="' + pref + '"', (context ? context + ' - ' : '') + label));
+    }
+
+    function prefSelect(pref, label, options) {
+        return prefRow(label, '<select class="notifier-select" data-pref="' + pref + '" aria-label="' + escapeHtml(label) + '">'
+            + options.map(function(o) { return '<option value="' + o[0] + '">' + escapeHtml(o[1]) + '</option>'; }).join('')
+            + '</select>');
+    }
+
+    function prefChoices(pref, label, options, drawing) {
+        return '<fieldset class="notifier-choices"><legend>' + escapeHtml(label) + '</legend>'
+            + options.map(function(o) {
+                return '<label class="notifier-choice"><input type="radio" name="notifier-' + pref + '" data-pref="' + pref + '" value="' + o[0] + '">'
+                    + (drawing ? '<span class="notifier-mini notifier-mini-' + o[0] + '" aria-hidden="true"></span>' : '')
+                    + escapeHtml(o[1]) + '</label>';
+            }).join('')
+            + '</fieldset>';
     }
 
     function buildPreferencesModal() {
         var overlay = document.createElement('div');
-        overlay.className = 'notifier-modal-overlay';
+        overlay.className = 'notifier-ui notifier-modal-overlay';
+        overlay.dataset.notifierTheme = state.theme;
         overlay.setAttribute('role', 'dialog');
         overlay.setAttribute('aria-modal', 'true');
         overlay.setAttribute('aria-label', T.preferencesTitle);
@@ -583,8 +642,8 @@
             return ''
                 + '<tr>'
                 +   '<th scope="row">' + escapeHtml(type) + '</th>'
-                +   '<td>' + switchHtml(p.direct, type + ' - ' + T.colDirect) + '</td>'
-                +   '<td>' + switchHtml(p.group, type + ' - ' + T.colGroup) + '</td>'
+                +   '<td>' + switchHtml('data-pref="' + p.direct + '"', type + ' - ' + T.colDirect) + '</td>'
+                +   '<td>' + switchHtml('data-pref="' + p.group + '"', type + ' - ' + T.colGroup) + '</td>'
                 + '</tr>';
         }).join('');
 
@@ -593,87 +652,43 @@
         overlay.innerHTML = ''
             + '<div class="notifier-modal" tabindex="-1">'
             +   '<div class="notifier-modal-header">'
-            +     '<h3 class="notifier-modal-title"><i class="fas fa-cog"></i> ' + escapeHtml(T.preferencesTitle) + '</h3>'
-            +     '<button type="button" class="notifier-modal-close" aria-label="' + escapeHtml(T.close) + '" title="' + escapeHtml(T.close) + '">'
-            +       '<i class="fas fa-times"></i>'
-            +     '</button>'
+            +     '<h3 class="notifier-modal-title">' + escapeHtml(T.preferencesTitle) + '</h3>'
+            +     iconButtonHtml('notifier-modal-close', 'ti-x', T.close)
             +   '</div>'
             +   '<div class="notifier-modal-body">'
-            +     '<p class="notifier-modal-intro">' + escapeHtml(T.preferencesIntro) + '</p>'
-            +     '<table class="notifier-pref-table">'
-            +       '<thead>'
-            +         '<tr>'
-            +           '<th></th>'
-            +           '<th>' + escapeHtml(T.colDirect) + '</th>'
-            +           '<th>' + escapeHtml(T.colGroup) + '</th>'
-            +         '</tr>'
-            +       '</thead>'
-            +       '<tbody>' + rows + '</tbody>'
-            +     '</table>'
-            +     '<div class="notifier-pref-sound">'
-            +       '<label class="notifier-pref-sound-label">'
-            +         '<i class="fas fa-volume-up"></i> ' + escapeHtml(T.soundEnabled) + '</label>'
-            +       switchHtml('sound_enabled', T.soundEnabled)
-            +     '</div>'
-            +     '<div class="notifier-pref-sound-subtoggle" id="notifier-sound-subtoggle">'
-            +       '<div class="notifier-sound-sub-item">'
-            +         '<label class="notifier-pref-sound-sublabel"><i class="fas fa-plus-circle"></i> ' + escapeHtml(T.tabNew) + '</label>'
-            +         switchHtml('sound_new', T.soundEnabled + ' - ' + T.tabNew, true)
-            +       '</div>'
-            +       '<div class="notifier-sound-sub-item">'
-            +         '<label class="notifier-pref-sound-sublabel"><i class="fas fa-user"></i> ' + escapeHtml(T.tabMine) + '</label>'
-            +         switchHtml('sound_mine', T.soundEnabled + ' - ' + T.tabMine, true)
-            +       '</div>'
-            +       '<div class="notifier-sound-sub-item">'
-            +         '<label class="notifier-pref-sound-sublabel"><i class="fas fa-users"></i> ' + escapeHtml(T.tabTeam) + '</label>'
-            +         switchHtml('sound_team', T.soundEnabled + ' - ' + T.tabTeam, true)
-            +       '</div>'
-            +       '<div class="notifier-sound-sub-item">'
-            +         '<label class="notifier-pref-sound-sublabel"><i class="fas fa-bell"></i> ' + escapeHtml(T.tabOther) + '</label>'
-            +         switchHtml('sound_other', T.soundEnabled + ' - ' + T.tabOther, true)
-            +       '</div>'
-            +       (state.showResolved || state.showClosed ? '<div class="notifier-sound-sub-item">'
-            +         '<label class="notifier-pref-sound-sublabel"><i class="fas fa-check-circle"></i> ' + escapeHtml(endedLabel) + '</label>'
-            +         switchHtml('sound_ended', T.soundEnabled + ' - ' + endedLabel, true)
-            +       '</div>' : '')
-            +     '</div>'
-            +     (state.canSeeOthers ? '<div class="notifier-pref-sound">'
-            +       '<label class="notifier-pref-sound-label">'
-            +         '<i class="fas fa-bell"></i> ' + escapeHtml(T.notifyOthers) + '</label>'
-            +       switchHtml('notify_others', T.notifyOthers)
-            +     '</div>' : '')
-            +     '<div class="notifier-pref-sound">'
-            +       '<label class="notifier-pref-sound-label">'
-            +         '<i class="fas fa-edit"></i> ' + escapeHtml(T.updateMessageStyle) + '</label>'
-            +       '<select class="notifier-pref-select" data-pref="update_message_style" aria-label="' + escapeHtml(T.updateMessageStyle) + '">'
-            +         '<option value="priority">' + escapeHtml(T.updateStylePriority) + '</option>'
-            +         '<option value="combined">' + escapeHtml(T.updateStyleCombined) + '</option>'
-            +         '<option value="multiple">' + escapeHtml(T.updateStyleMultiple) + '</option>'
-            +       '</select>'
-            +     '</div>'
-            +     '<div class="notifier-pref-sound">'
-            +       '<label class="notifier-pref-sound-label">'
-            +         '<i class="fas fa-check-circle"></i> ' + escapeHtml(T.showResolved) + '</label>'
-            +       switchHtml('show_resolved', T.showResolved)
-            +     '</div>'
-            +     '<div class="notifier-pref-sound">'
-            +       '<label class="notifier-pref-sound-label">'
-            +         '<i class="fas fa-lock"></i> ' + escapeHtml(T.showClosed) + '</label>'
-            +       switchHtml('show_closed', T.showClosed)
-            +     '</div>'
-            +     '<div class="notifier-pref-sound">'
-            +       '<label class="notifier-pref-sound-label">'
-            +         '<i class="fas fa-layer-group"></i> ' + escapeHtml(T.resolvedClosedStyle) + '</label>'
-            +       '<select class="notifier-pref-select" data-pref="resolved_closed_style" aria-label="' + escapeHtml(T.resolvedClosedStyle) + '">'
-            +         '<option value="separate">' + escapeHtml(T.resolvedClosedSeparate) + '</option>'
-            +         '<option value="ended">' + escapeHtml(T.resolvedClosedEnded) + '</option>'
-            +       '</select>'
-            +     '</div>'
-            +     '<div class="notifier-modal-toast" hidden><i class="fas fa-check-circle"></i> ' + escapeHtml(T.saved) + '</div>'
+            +     '<h4>' + escapeHtml(T.prefAppearance) + '</h4>'
+            +     prefChoices('panel_layout', T.prefLayout, [['card', T.layoutCard], ['drawer', T.layoutDrawer], ['compact', T.layoutCompact]], true)
+            +     prefChoices('panel_theme', T.prefTheme, [['auto', T.themeAuto], ['light', T.themeLight], ['dark', T.themeDark]])
+            +     '<h4>' + escapeHtml(T.prefWhat) + '</h4>'
+            +     prefRow(T.colDirect, switchHtml('data-master="direct"', T.colDirect))
+            +     prefRow(T.colGroup, switchHtml('data-master="group"', T.colGroup))
+            +     (state.canSeeOthers ? prefSwitch('notify_others', T.notifyOthers) : '')
+            +     '<details class="notifier-pref-details"><summary>' + escapeHtml(T.prefByType) + '</summary><div>'
+            +       '<table class="notifier-pref-table">'
+            +         '<thead><tr><td></td><th scope="col">' + escapeHtml(T.colDirect) + '</th><th scope="col">' + escapeHtml(T.colGroup) + '</th></tr></thead>'
+            +         '<tbody>' + rows + '</tbody>'
+            +       '</table>'
+            +     '</div></details>'
+            +     prefSwitch('sound_enabled', T.soundEnabled)
+            +     '<details class="notifier-pref-details" id="notifier-sound-subtoggle"><summary>' + escapeHtml(T.soundPerTab) + '</summary><div>'
+            +       prefSwitch('sound_new', T.tabNew, T.soundEnabled)
+            +       prefSwitch('sound_mine', T.tabMine, T.soundEnabled)
+            +       prefSwitch('sound_team', T.tabTeam, T.soundEnabled)
+            +       prefSwitch('sound_other', T.tabOther, T.soundEnabled)
+            +       (state.showResolved || state.showClosed ? prefSwitch('sound_ended', endedLabel, T.soundEnabled) : '')
+            +     '</div></details>'
+            +     '<h4>' + escapeHtml(T.prefList) + '</h4>'
+            +     prefSwitch('show_resolved', T.showResolved)
+            +     prefSwitch('show_closed', T.showClosed)
+            +     '<details class="notifier-pref-details"><summary>' + escapeHtml(T.prefAdvanced) + '</summary><div>'
+            +       prefSelect('update_message_style', T.updateMessageStyle, [['priority', T.updateStylePriority], ['combined', T.updateStyleCombined], ['multiple', T.updateStyleMultiple]])
+            +       prefSelect('resolved_closed_style', T.resolvedClosedStyle, [['separate', T.resolvedClosedSeparate], ['ended', T.resolvedClosedEnded]])
+            +     '</div></details>'
             +   '</div>'
+            +   '<div class="notifier-modal-toast" role="status" hidden>' + escapeHtml(T.saved) + '</div>'
             +   '<div class="notifier-modal-error" role="alert" hidden></div>'
             +   '<div class="notifier-modal-footer">'
-            +     '<button type="button" class="notifier-btn notifier-btn-secondary" data-action="cancel">' + escapeHtml(T.cancel) + '</button>'
+            +     '<button type="button" class="notifier-btn" data-action="cancel">' + escapeHtml(T.cancel) + '</button>'
             +     '<button type="button" class="notifier-btn notifier-btn-primary" data-action="save" disabled>' + escapeHtml(T.save) + '</button>'
             +   '</div>'
             + '</div>';
@@ -702,11 +717,30 @@
         overlay.querySelector('input[data-pref="sound_enabled"]').addEventListener('change', function() {
             syncSoundOptions(overlay);
         });
+        overlay.addEventListener('change', function(e) {
+            if (e.target.dataset.master) {
+                typeInputs(overlay, e.target).forEach(function(input) { input.checked = e.target.checked; });
+            }
+            syncMasters(overlay);
+        });
 
         overlay.addEventListener('keydown', function(e) {
             if (e.key === 'Escape') {
                 closePreferences(overlay);
             }
+        });
+    }
+
+    // The per-type switches ("notify_<type>_direct" / "_group") behind a master one.
+    function typeInputs(overlay, master) {
+        return Array.from(overlay.querySelectorAll('.notifier-pref-table input[data-pref$="_' + master.dataset.master + '"]'));
+    }
+
+    function syncMasters(overlay) {
+        overlay.querySelectorAll('input[data-master]').forEach(function(master) {
+            var on = typeInputs(overlay, master).filter(function(input) { return input.checked; }).length;
+            master.checked = on === PREF_TYPES.length;
+            master.indeterminate = on > 0 && on < PREF_TYPES.length;
         });
     }
 
@@ -733,7 +767,8 @@
             .then(function(resp) {
                 var prefs = resp.preferences;
                 overlay.querySelectorAll('input[data-pref]').forEach(function(input) {
-                    input.checked = !!+prefs[input.dataset.pref];
+                    var value = prefs[input.dataset.pref];
+                    input.checked = input.type === 'radio' ? input.value === value : !!+value;
                 });
                 overlay.querySelectorAll('select[data-pref]').forEach(function(select) {
                     select.value = prefs[select.dataset.pref];
@@ -741,6 +776,7 @@
                     if (select.selectedIndex < 0) select.selectedIndex = 0;
                 });
                 syncSoundOptions(overlay);
+                syncMasters(overlay);
                 overlay.loadedPrefs = prefs;
                 overlay.querySelector('[data-action="save"]').disabled = false;
             })
@@ -763,7 +799,8 @@
         var params = new URLSearchParams(overlay.loadedPrefs);
         params.set('save', '1');
         overlay.querySelectorAll('input[data-pref]').forEach(function(input) {
-            params.set(input.dataset.pref, input.checked ? '1' : '0');
+            if (input.type !== 'radio') params.set(input.dataset.pref, input.checked ? '1' : '0');
+            else if (input.checked)     params.set(input.dataset.pref, input.value);
         });
         overlay.querySelectorAll('select[data-pref]').forEach(function(select) {
             params.set(select.dataset.pref, select.value);
@@ -809,34 +846,44 @@
         var list     = wrap.querySelector('.notifier-bell-list');
         var markAll  = wrap.querySelector('.notifier-bell-markall');
         var minimize = wrap.querySelector('.notifier-bell-minimize');
+        var close    = wrap.querySelector('.notifier-bell-close');
         var restore  = wrap.querySelector('.notifier-bell-restore');
         var settings = wrap.querySelector('.notifier-bell-settings');
         var tabs     = wrap.querySelectorAll('.notifier-bell-tab');
 
         btn.addEventListener('click', function(e) {
             e.stopPropagation();
-            if (wrap.classList.contains('is-collapsed')) {
-                setCollapsed(wrap, false);
-                panel.hidden = false;
-                btn.setAttribute('aria-expanded', 'true');
-                refresh();
-                return;
-            }
-            var open = !panel.hidden;
-            panel.hidden = open;
-            btn.setAttribute('aria-expanded', String(!open));
-            if (!open) refresh();
+            var collapsed = wrap.classList.contains('is-collapsed');
+            if (collapsed) setCollapsed(wrap, false);
+            setOpen(wrap, collapsed || panel.hidden);
         });
 
-        if (restore) {
-            restore.addEventListener('click', function(e) {
-                e.stopPropagation();
-                setCollapsed(wrap, false);
-                panel.hidden = false;
-                btn.setAttribute('aria-expanded', 'true');
-                refresh();
-            });
-        }
+        restore.addEventListener('click', function(e) {
+            e.stopPropagation();
+            setCollapsed(wrap, false);
+            setOpen(wrap, true);
+        });
+
+        close.addEventListener('click', function() {
+            setOpen(wrap, false);
+            btn.focus();
+        });
+
+        wrap.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape' && !panel.hidden) {
+                setOpen(wrap, false);
+                btn.focus();
+            }
+        });
+
+        // Delegated: the message is rebuilt on every render.
+        wrap.querySelector('.notifier-state').addEventListener('click', function(e) {
+            if (!e.target.closest('.notifier-bell-retry')) return;
+            e.stopPropagation(); // render() removes the button: the outside-click handler would close the panel
+            state.failed = state.loaded = false;
+            render();
+            onVisibilityChange();
+        });
 
         if (minimize) {
             minimize.addEventListener('click', function(e) {
@@ -868,8 +915,7 @@
         document.addEventListener('click', function(e) {
             if (panel.hidden) return;
             if (wrap.contains(e.target)) return;
-            panel.hidden = true;
-            btn.setAttribute('aria-expanded', 'false');
+            setOpen(wrap, false);
         });
 
         list.addEventListener('click', function(e) {
@@ -973,6 +1019,11 @@
         }
         pollInFlight = true;
         fetchJson(BASE_URL + '/ajax/list.php').then(function(data) {
+            state.loaded       = true;
+            state.failed       = false;
+            state.layout       = (data && data.panel_layout) || 'card';
+            state.theme        = (data && data.panel_theme) || 'auto';
+            applyAppearance();
             state.items        = (data && data.items) || [];
             state.unreadByTab       = (data && data.unread_by_tab) || { new: 0, mine: 0, team: 0, other: 0, resolved: 0, closed: 0, ended: 0 };
             state.canSeeOthers      = !!(data && data.can_see_others);
@@ -1019,7 +1070,9 @@
             if (err && (err.status === 401 || err.status === 403)) {
                 stopPolling();
             }
-            /* otherwise leave previous state intact */
+            // Items already on screen stay; the message only shows on an empty list.
+            state.failed = true;
+            render();
         }).then(function() {
             pollInFlight = false;
             if (refreshQueued) {
