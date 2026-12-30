@@ -13,20 +13,10 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-
-msgid "Notifier - In-app notifications"
-msgstr ""
-
-msgid "Notifier"
-msgstr ""
+"Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
 
 msgid "Notifications"
 msgstr ""
-
-msgid "Notification"
-msgid_plural "Notifications"
-msgstr[0] ""
-msgstr[1] ""
 
 msgid "Mark all as read"
 msgstr ""
@@ -49,6 +39,12 @@ msgstr ""
 msgid "New item concerning you"
 msgstr ""
 
+msgid "New unassigned ticket"
+msgstr ""
+
+msgid "Ticket transferred to your entity"
+msgstr ""
+
 msgid "Status changed"
 msgstr ""
 
@@ -59,9 +55,6 @@ msgid "New project task concerning you"
 msgstr ""
 
 msgid "Project task updated"
-msgstr ""
-
-msgid "New comment"
 msgstr ""
 
 msgid "New task"
@@ -83,9 +76,6 @@ msgid "You're all caught up."
 msgstr ""
 
 msgid "All"
-msgstr ""
-
-msgid "Unread"
 msgstr ""
 
 msgid "Settings"
@@ -135,3 +125,197 @@ msgstr ""
 
 msgid "Hide updates"
 msgstr ""
+
+msgid "Notify activity on tickets I have access to"
+msgstr ""
+
+msgid "New followup"
+msgstr ""
+
+msgid "Category changed"
+msgstr ""
+
+msgid "Priority changed"
+msgstr ""
+
+msgid "Actors changed"
+msgstr ""
+
+msgid "Description updated"
+msgstr ""
+
+msgid "Multiple changes"
+msgstr ""
+
+msgid "Update message style"
+msgstr ""
+
+msgid "Priority message"
+msgstr ""
+
+msgid "Combined messages"
+msgstr ""
+
+msgid "Resolved"
+msgstr ""
+
+msgid "Closed"
+msgstr ""
+
+msgid "Ended"
+msgstr ""
+
+msgid "Show resolved tickets"
+msgstr ""
+
+msgid "Show closed tickets"
+msgstr ""
+
+msgid "Ended tickets display"
+msgstr ""
+
+msgid "Separate (Resolved | Closed)"
+msgstr ""
+
+msgid "Unified (Ended)"
+msgstr ""
+
+msgid "Sound per queue"
+msgstr ""
+
+msgid "Validation requested"
+msgstr ""
+
+msgid "Validation accepted"
+msgstr ""
+
+msgid "Validation refused"
+msgstr ""
+
+msgid "Solution refused"
+msgstr ""
+
+msgid "View all"
+msgstr ""
+
+msgid "Showing"
+msgstr ""
+
+msgid "of"
+msgstr ""
+
+msgid "unread"
+msgstr ""
+
+msgid "Open ticket"
+msgstr ""
+
+msgid "All periods"
+msgstr ""
+
+msgid "Today"
+msgstr ""
+
+msgid "Last 7 days"
+msgstr ""
+
+msgid "Last 30 days"
+msgstr ""
+
+msgid "Show read"
+msgstr ""
+
+msgid "Date / Time"
+msgstr ""
+
+msgid "Type"
+msgstr ""
+
+msgid "User"
+msgstr ""
+
+msgid "Actions"
+msgstr ""
+
+msgid "N°"
+msgstr ""
+
+msgid "Invalid parameters"
+msgstr ""
+
+msgid "Item type not supported"
+msgstr ""
+
+msgid "Ticket not found"
+msgstr ""
+
+msgid "You are not allowed to take this ticket"
+msgstr ""
+
+msgid "You are already assigned to this ticket"
+msgstr ""
+
+msgid "Could not assign the ticket"
+msgstr ""
+
+msgid "Ticket assigned to you"
+msgstr ""
+
+msgid "New"
+msgstr ""
+
+msgid "Mine"
+msgstr ""
+
+msgid "Team"
+msgstr ""
+
+msgid "Others"
+msgstr ""
+
+msgid "Notification sound"
+msgstr ""
+
+msgid "Could not load your preferences."
+msgstr ""
+
+msgid "Could not save your preferences."
+msgstr ""
+
+msgid "All statuses"
+msgstr ""
+
+msgid "Event"
+msgstr ""
+
+msgid "Details"
+msgstr ""
+
+msgid "New ticket"
+msgstr ""
+
+msgid "Assignment"
+msgstr ""
+
+msgid "Validation answered"
+msgstr ""
+
+msgid "Updated"
+msgstr ""
+
+msgid "The request failed. Reload the page: your session may have expired."
+msgstr ""
+
+msgid "Collapse"
+msgstr ""
+
+msgid "Expand"
+msgstr ""
+
+msgid "Take ticket"
+msgstr ""
+
+msgid "Notification"
+msgid_plural "Notifications"
+msgstr[0] ""
+msgstr[1] ""

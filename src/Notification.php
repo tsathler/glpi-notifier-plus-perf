@@ -21,7 +21,6 @@ use Ticket_User;
 use Change_User;
 use Problem_User;
 use Group_User;
-use User;
 use Toolbox;
 use QueryExpression;
 
@@ -94,51 +93,6 @@ class Notification extends CommonDBTM
 
     private static bool $schemaEnsured = false;
 
-    // Idempotent runtime safety net for installs that predate the table;
-    // re-running plugin install via the UI is the canonical upgrade path.
-    private static function ensurePreferencesTable(): bool
-    {
-        global $DB;
-
-        if ($DB->tableExists('glpi_plugin_notifier_preferences')) {
-            return true;
-        }
-
-        $charset   = \DBConnection::getDefaultCharset();
-        $collation = \DBConnection::getDefaultCollation();
-
-        $query = "CREATE TABLE IF NOT EXISTS `glpi_plugin_notifier_preferences` (
-            `users_id`                    INT UNSIGNED NOT NULL,
-            `notify_ticket_direct`        TINYINT NOT NULL DEFAULT 1,
-            `notify_ticket_group`         TINYINT NOT NULL DEFAULT 1,
-            `notify_change_direct`        TINYINT NOT NULL DEFAULT 1,
-            `notify_change_group`         TINYINT NOT NULL DEFAULT 1,
-            `notify_problem_direct`       TINYINT NOT NULL DEFAULT 1,
-            `notify_problem_group`        TINYINT NOT NULL DEFAULT 1,
-            `notify_projecttask_direct`   TINYINT NOT NULL DEFAULT 1,
-            `notify_projecttask_group`    TINYINT NOT NULL DEFAULT 1,
-            `sound_enabled`               TINYINT NOT NULL DEFAULT 1,
-            `notify_others`               TINYINT NOT NULL DEFAULT 0,
-            `date_mod`                    TIMESTAMP NULL DEFAULT NULL,
-            PRIMARY KEY (`users_id`)
-        ) ENGINE=InnoDB DEFAULT CHARSET={$charset} COLLATE={$collation} ROW_FORMAT=DYNAMIC";
-
-        // Add sound_enabled column if table already exists (migration)
-        if ($DB->tableExists('glpi_plugin_notifier_preferences')) {
-            $cols = $DB->doQuery("SHOW COLUMNS FROM `glpi_plugin_notifier_preferences` LIKE 'sound_enabled'");
-            if ($cols && $cols->num_rows === 0) {
-                $DB->doQuery("ALTER TABLE `glpi_plugin_notifier_preferences` ADD COLUMN `sound_enabled` TINYINT NOT NULL DEFAULT 1 AFTER `notify_projecttask_group`");
-            }
-            $cols2 = $DB->doQuery("SHOW COLUMNS FROM `glpi_plugin_notifier_preferences` LIKE 'notify_others'");
-            if ($cols2 && $cols2->num_rows === 0) {
-                $DB->doQuery("ALTER TABLE `glpi_plugin_notifier_preferences` ADD COLUMN `notify_others` TINYINT NOT NULL DEFAULT 0 AFTER `sound_enabled`");
-            }
-            return true;
-        }
-
-        return (bool)$DB->doQuery($query);
-    }
-
     public static function getPreferences(int $users_id): array
     {
         global $DB;
@@ -182,10 +136,6 @@ class Notification extends CommonDBTM
             return false;
         }
 
-        if (!self::ensurePreferencesTable()) {
-            return false;
-        }
-
         $allowed = array_keys(self::getDefaultPreferences());
         $stringCols = ['update_message_style', 'resolved_closed_style'];
         $validStyles = ['priority', 'combined', 'multiple'];
@@ -206,9 +156,7 @@ class Notification extends CommonDBTM
         }
         $row['date_mod'] = date('Y-m-d H:i:s');
 
-        // Upsert via delete+insert — single-row PK keeps it cheap.
-        $DB->delete('glpi_plugin_notifier_preferences', ['users_id' => $users_id]);
-        $DB->insert('glpi_plugin_notifier_preferences', $row);
+        $DB->updateOrInsert('glpi_plugin_notifier_preferences', $row, ['users_id' => $users_id]);
 
         unset(self::$prefsCache[$users_id]);
         return true;
@@ -347,17 +295,69 @@ class Notification extends CommonDBTM
     }
 
     /**
-     * Returns the ID of the user who performed the current action.
-     * Prefers users_id_lastupdater (works even without a session, e.g. mailgate)
-     * and falls back to the active session user.
+     * Returns the ID of the user who performed the current action, 0 if unknown.
+     * Without a session (mail collector, cron) the author is only known on new
+     * items; users_id_lastupdater is not refreshed there and must not be used.
      */
     private static function actionAuthor(CommonDBTM $item): int
     {
-        $lastUpdater = (int)($item->fields['users_id_lastupdater'] ?? 0);
-        if ($lastUpdater > 0) {
-            return $lastUpdater;
+        $login = (int)Session::getLoginUserID();
+        if ($login > 0 || !empty($item->updates)) {
+            return $login;
         }
-        return (int)Session::getLoginUserID();
+
+        $authorField = [
+            'Ticket'       => 'users_id_recipient',
+            'Change'       => 'users_id_recipient',
+            'Problem'      => 'users_id_recipient',
+            'ITILFollowup' => 'users_id',
+            'TicketTask'   => 'users_id',
+            'ChangeTask'   => 'users_id',
+            'ProblemTask'  => 'users_id',
+            'ITILSolution' => 'users_id',
+        ][$item::getType()] ?? null;
+
+        return $authorField === null ? 0 : (int)($item->fields[$authorField] ?? 0);
+    }
+
+    /**
+     * Stores one notification per target, except for the author of the action.
+     *
+     * @param array<int,string> $targets [user_id => channel]
+     */
+    private static function notify(array $targets, CommonDBTM $parent, string $event, string $message, int $actor): void
+    {
+        unset($targets[$actor]);
+        $id = (int)$parent->fields['id'];
+        foreach ($targets as $uid => $channel) {
+            self::insert([
+                'users_id'       => $uid,
+                'actor_users_id' => $actor,
+                'itemtype'       => $parent::getType(),
+                'items_id'       => $id,
+                'event'          => $event,
+                'channel'        => $channel,
+                'title'          => self::formatItemTitle($parent),
+                'message'        => $message,
+                'url'            => $parent::getFormURLWithID($id, false),
+            ]);
+        }
+    }
+
+    // Same, for the other technicians who asked to follow every item (notify_others).
+    private static function notifyOthers(array $targets, CommonDBTM $parent, string $event, string $message, int $actor): void
+    {
+        $others = self::collectOtherTechnicians($targets, $parent::getType(), (int)($parent->fields['entities_id'] ?? 0));
+        self::notify($others, $parent, $event, $message, $actor);
+    }
+
+    private static function loadParent(string $itemtype, int $items_id): ?CommonDBTM
+    {
+        if ($items_id <= 0 || !class_exists($itemtype)) {
+            return null;
+        }
+        $parent = new $itemtype();
+        return $parent->getFromDB($items_id) ? $parent : null;
     }
 
     private static function handleItilParent(CommonDBTM $item): void
@@ -368,19 +368,17 @@ class Notification extends CommonDBTM
         $isCreate = empty($item->updates ?? []);
 
         $updates = $item->updates ?? [];
-        $watchedFields = ['status', 'content', 'name', 'priority', 'urgency', 'itilcategories_id', 'users_id_lastupdater', '_itil_assign', '_actors'];
+        $watchedFields = ['status', 'content', 'name', 'priority', 'urgency', 'itilcategories_id'];
         $relevant = array_intersect($updates, $watchedFields);
 
+        $actor   = self::actionAuthor($item);
         $targets = self::collectActorsForItil($item);
-        unset($targets[self::actionAuthor($item)]);
+        unset($targets[$actor]);
 
         // Performance guard: cap notifications at 200 recipients
         if (count($targets) > 200) {
             $targets = array_slice($targets, 0, 200, true);
         }
-
-        $title   = self::formatItemTitle($item);
-        $baseUrl = $item::getFormURLWithID($id, false);
 
         if ($isCreate) {
             // If no assignee (type=ASSIGN) is linked yet, broadcast to all
@@ -390,43 +388,18 @@ class Notification extends CommonDBTM
             if (!self::hasAssignee($item)) {
                 // Actors keep their notification even without the right to see all tickets.
                 $targets = self::collectAllTechnicians($item, (int)($item->fields['entities_id'] ?? 0)) + $targets;
-                unset($targets[self::actionAuthor($item)]);
                 $message = __('New unassigned ticket', 'notifier');
             } else {
                 $message = __('New item concerning you', 'notifier');
             }
 
-            foreach ($targets as $uid => $channel) {
-                self::insert([
-                    'users_id' => $uid,
-                    'itemtype' => $type,
-                    'items_id' => $id,
-                    'event'    => self::EVENT_CREATED,
-                    'channel'  => $channel,
-                    'title'    => $title,
-                    'message'  => $message,
-                    'url'      => $baseUrl,
-                ]);
-            }
-            return;
-        }
-
-        if (empty($targets)) {
+            self::notify($targets, $item, self::EVENT_CREATED, $message, $actor);
             return;
         }
 
         if (in_array('status', $relevant, true)) {
-            // Suppress STATUS_CHANGED when it was triggered by a solution refusal.
-            // In that case handleSolution already fired EVENT_SOLUTION_REFUSED,
-            // so sending another EVENT_STATUS_CHANGED would be a duplicate.
-            // The solution refusal sets status back to 1 (incoming/new).
-            $newStatus = (int)($item->fields['status'] ?? 0);
-            $prevStatus = null;
-            if (isset($item->oldvalues['status'])) {
-                $prevStatus = (int)$item->oldvalues['status'];
-            }
-            // Status 1=new after being resolved/in-progress = likely a solution refusal
-            // Check if there's a recently refused solution for this item
+            // GLPI marks the solution as refused straight in the database, without
+            // an ITILSolution hook, while it reopens the item: detect it here.
             global $DB;
             $refusedSolution = $DB->request([
                 'COUNT' => 'cpt',
@@ -434,15 +407,17 @@ class Notification extends CommonDBTM
                 'WHERE' => [
                     'itemtype' => $type,
                     'items_id' => $id,
-                    'status'   => 4, // refused
+                    'status'   => CommonITILValidation::REFUSED,
                     new QueryExpression('`date_approval` > DATE_SUB(NOW(), INTERVAL 5 SECOND)'),
                 ],
             ])->current();
             if ((int)($refusedSolution['cpt'] ?? 0) > 0) {
-                return; // Already handled by handleSolution as EVENT_SOLUTION_REFUSED
+                $event   = self::EVENT_SOLUTION_REFUSED;
+                $message = __('Solution refused', 'notifier');
+            } else {
+                $event   = self::EVENT_STATUS_CHANGED;
+                $message = __('Status changed', 'notifier');
             }
-            $event   = self::EVENT_STATUS_CHANGED;
-            $message = __('Status changed', 'notifier');
         } elseif (!empty($relevant)) {
             $event   = self::EVENT_UPDATED;
             $message = self::buildUpdateMessage($relevant, $targets);
@@ -450,457 +425,174 @@ class Notification extends CommonDBTM
             return;
         }
 
-        foreach ($targets as $uid => $channel) {
-            self::insert([
-                'users_id' => $uid,
-                'itemtype' => $type,
-                'items_id' => $id,
-                'event'    => $event,
-                'channel'  => $channel,
-                'title'    => $title,
-                'message'  => $message,
-                'url'      => $baseUrl,
-            ]);
-        }
-
-        // Notify other technicians who have notify_others = 1 and are not actors
-        $others = self::collectOtherTechnicians($targets, $type, (int)($item->fields['entities_id'] ?? 0));
-        unset($others[self::actionAuthor($item)]);
-        foreach ($others as $uid => $channel) {
-            self::insert([
-                'users_id' => $uid,
-                'itemtype' => $type,
-                'items_id' => $id,
-                'event'    => $event,
-                'channel'  => $channel,
-                'title'    => $title,
-                'message'  => $message,
-                'url'      => $baseUrl,
-            ]);
-        }
+        self::notify($targets, $item, $event, $message, $actor);
+        self::notifyOthers($targets, $item, $event, $message, $actor);
     }
 
     private static function handleProjectTask(CommonDBTM $item): void
     {
-        $id       = (int)$item->fields['id'];
-        $isCreate = empty($item->updates);
+        $updates = $item->updates ?? [];
 
-        // ProjectTask uses its own team junction, not the ITIL actor pattern.
-        $targets = self::collectProjectTaskMembers($id);
-        unset($targets[self::actionAuthor($item)]);
-
-        if (empty($targets)) {
-            return;
-        }
-
-        $title   = self::formatItemTitle($item);
-        $baseUrl = ProjectTask::getFormURLWithID($id, false);
-
-        if ($isCreate) {
+        if (empty($updates)) {
             $event   = self::EVENT_CREATED;
             $message = __('New project task concerning you', 'notifier');
+        } elseif (in_array('projectstates_id', $updates, true) || in_array('percent_done', $updates, true)) {
+            $event   = self::EVENT_STATUS_CHANGED;
+            $message = __('Status changed', 'notifier');
         } else {
-            $updates = $item->updates ?? [];
-            if (empty($updates)) {
-                return;
-            }
-            if (in_array('projectstates_id', $updates, true) || in_array('percent_done', $updates, true)) {
-                $event   = self::EVENT_STATUS_CHANGED;
-                $message = __('Status changed', 'notifier');
-            } else {
-                $event   = self::EVENT_UPDATED;
-                $message = __('Project task updated', 'notifier');
-            }
+            $event   = self::EVENT_UPDATED;
+            $message = __('Project task updated', 'notifier');
         }
 
-        foreach ($targets as $uid => $channel) {
-            self::insert([
-                'users_id' => $uid,
-                'itemtype' => 'ProjectTask',
-                'items_id' => $id,
-                'event'    => $event,
-                'channel'  => $channel,
-                'title'    => $title,
-                'message'  => $message,
-                'url'      => $baseUrl,
-            ]);
-        }
+        // ProjectTask uses its own team junction, not the ITIL actor pattern.
+        $targets = self::collectProjectTaskMembers((int)$item->fields['id']);
+        self::notify($targets, $item, $event, $message, self::actionAuthor($item));
     }
 
     private static function handleFollowup(CommonDBTM $item): void
     {
-        $parentType = $item->fields['itemtype'] ?? '';
-        $parentId   = (int)($item->fields['items_id'] ?? 0);
-        if ($parentType === '' || $parentId === 0) {
-            return;
-        }
-        if (!class_exists($parentType)) {
-            return;
-        }
-        $parent = new $parentType();
-        if (!$parent->getFromDB($parentId)) {
+        // Only new followups: an edit is not a new message.
+        if (!empty($item->updates)) {
             return;
         }
 
-        $isPrivate = (bool)($item->fields['is_private'] ?? false);
+        $parent = self::loadParent((string)($item->fields['itemtype'] ?? ''), (int)($item->fields['items_id'] ?? 0));
+        if ($parent === null) {
+            return;
+        }
+
         $actor     = self::actionAuthor($item);
+        $message   = __('New followup', 'notifier');
+        $isPrivate = (bool)($item->fields['is_private'] ?? false);
 
-        // For private followups: notify only assignees (type=2), never requesters
-        // For public followups: notify all actors
-        $actorsWithType = self::collectActorsForItilWithType($parent);
-        $targets = [];
-        foreach ($actorsWithType as $uid => $data) {
-            if ($uid === $actor) continue;
-            if ($isPrivate && $data['actor_type'] !== 2) continue; // skip non-assignees for private
-            $targets[$uid] = $data['channel'];
-        }
-
-        $title   = self::formatItemTitle($parent);
-        $baseUrl = $parentType::getFormURLWithID($parentId, false);
-
-        foreach ($targets as $uid => $channel) {
-            self::insert([
-                'users_id' => $uid,
-                'itemtype' => $parentType,
-                'items_id' => $parentId,
-                'event'    => self::EVENT_COMMENTED,
-                'channel'  => $channel,
-                'title'    => $title,
-                'message'  => __('New followup', 'notifier'),
-                'url'      => $baseUrl,
-            ]);
-        }
-
-        // notify_others: only for public followups
+        // Private followups: only assignees, never requesters or observers.
+        $targets = self::collectActorsForItil($parent, $isPrivate);
+        self::notify($targets, $parent, self::EVENT_COMMENTED, $message, $actor);
         if (!$isPrivate) {
-            $parentEntityId = (int)($parent->fields['entities_id'] ?? 0);
-            $others = self::collectOtherTechnicians($targets, $parentType, $parentEntityId);
-            unset($others[$actor]);
-            foreach ($others as $uid => $channel) {
-                self::insert([
-                    'users_id' => $uid,
-                    'itemtype' => $parentType,
-                    'items_id' => $parentId,
-                    'event'    => self::EVENT_COMMENTED,
-                    'channel'  => $channel,
-                    'title'    => $title,
-                    'message'  => __('New followup', 'notifier'),
-                    'url'      => $baseUrl,
-                ]);
-            }
+            self::notifyOthers($targets, $parent, self::EVENT_COMMENTED, $message, $actor);
         }
     }
 
     private static function handleItilTask(CommonDBTM $item): void
     {
-        $type = $item::getType();
-        $map  = [
-            'TicketTask'  => ['parent' => 'Ticket',  'fk' => 'tickets_id'],
-            'ChangeTask'  => ['parent' => 'Change',  'fk' => 'changes_id'],
-            'ProblemTask' => ['parent' => 'Problem', 'fk' => 'problems_id'],
-        ];
-        if (!isset($map[$type])) {
+        [$parentType, $fk] = [
+            'TicketTask'  => ['Ticket', 'tickets_id'],
+            'ChangeTask'  => ['Change', 'changes_id'],
+            'ProblemTask' => ['Problem', 'problems_id'],
+        ][$item::getType()];
+
+        $updates = $item->updates ?? [];
+        $newTech  = empty($updates) || in_array('users_id_tech', $updates, true);
+        $newGroup = empty($updates) || in_array('groups_id_tech', $updates, true);
+        if (!$newTech && !$newGroup) {
+            return; // e.g. marked as done: not a new task for anyone
+        }
+
+        $parent = self::loadParent($parentType, (int)($item->fields[$fk] ?? 0));
+        if ($parent === null) {
             return;
         }
 
-        $parentType = $map[$type]['parent'];
-        $parentId   = (int)($item->fields[$map[$type]['fk']] ?? 0);
-        if ($parentId === 0) {
-            return;
-        }
-
-        $parent = new $parentType();
-        if (!$parent->getFromDB($parentId)) {
-            return;
-        }
-
-        $targets = self::collectActorsForItil($parent);
-
-        // A named tech is always notified, marked 'direct' so a group-only
-        // opt-out can't silence them.
-        if (!empty($item->fields['users_id_tech'])) {
+        // The named tech is marked 'direct' so a group-only opt-out can't silence them.
+        $targets = [];
+        if ($newTech && !empty($item->fields['users_id_tech'])) {
             $targets[(int)$item->fields['users_id_tech']] = 'direct';
         }
 
-        unset($targets[self::actionAuthor($item)]);
-        if (empty($targets)) {
-            return;
+        // Private tasks: only assignees, never requesters or observers.
+        $isPrivate = (bool)($item->fields['is_private'] ?? false);
+        if (empty($updates)) {
+            $targets += self::collectActorsForItil($parent, $isPrivate);
+        }
+        if ($newGroup) {
+            $targets += array_fill_keys(self::groupMembers([(int)($item->fields['groups_id_tech'] ?? 0)]), 'group');
         }
 
-        $title   = self::formatItemTitle($parent);
-        $baseUrl = $parentType::getFormURLWithID($parentId, false);
-
-        foreach ($targets as $uid => $channel) {
-            self::insert([
-                'users_id' => $uid,
-                'itemtype' => $parentType,
-                'items_id' => $parentId,
-                'event'    => self::EVENT_TASK_ADDED,
-                'channel'  => $channel,
-                'title'    => $title,
-                'message'  => __('New task', 'notifier'),
-                'url'      => $baseUrl,
-            ]);
-        }
-
-        $parentEntityId2 = (int)($parent->fields['entities_id'] ?? 0);
-        $others = self::collectOtherTechnicians($targets, $parentType, $parentEntityId2);
-        unset($others[self::actionAuthor($item)]);
-        foreach ($others as $uid => $channel) {
-            self::insert([
-                'users_id' => $uid,
-                'itemtype' => $parentType,
-                'items_id' => $parentId,
-                'event'    => self::EVENT_TASK_ADDED,
-                'channel'  => $channel,
-                'title'    => $title,
-                'message'  => __('New task', 'notifier'),
-                'url'      => $baseUrl,
-            ]);
+        $actor   = self::actionAuthor($item);
+        $message = __('New task', 'notifier');
+        self::notify($targets, $parent, self::EVENT_TASK_ADDED, $message, $actor);
+        if (empty($updates) && !$isPrivate) {
+            self::notifyOthers($targets, $parent, self::EVENT_TASK_ADDED, $message, $actor);
         }
     }
 
     private static function handleSolution(CommonDBTM $item): void
     {
-        $parentType = $item->fields['itemtype'] ?? '';
-        $parentId   = (int)($item->fields['items_id'] ?? 0);
-        if ($parentType === '' || $parentId === 0 || !class_exists($parentType)) {
+        // Only new solutions: refusals are detected in handleItilParent().
+        if (!empty($item->updates)) {
             return;
         }
 
-        $parent = new $parentType();
-        if (!$parent->getFromDB($parentId)) {
+        $parent = self::loadParent((string)($item->fields['itemtype'] ?? ''), (int)($item->fields['items_id'] ?? 0));
+        if ($parent === null) {
             return;
         }
 
-        $isCreate  = empty($item->updates ?? []);
-        $status    = (int)($item->fields['status'] ?? 1);
-        $title     = self::formatItemTitle($parent);
-        $baseUrl   = $parentType::getFormURLWithID($parentId, false);
-        $actor     = self::actionAuthor($item);
-
-        // ITEM_UPDATE: solution was refused (status=4) — notify assignees
-        // status: 1=waiting, 2=accepted, 3=approved, 4=refused
-        if (!$isCreate && in_array('status', $item->updates ?? [], true) && $status === 4) {
-            $targets = self::collectActorsForItil($parent);
-            // Only notify assignees (type=2), not requesters
-            $assignees = array_filter($targets, function($channel) {
-                return $channel === 'direct';
-            });
-            unset($assignees[$actor]);
-            foreach ($assignees as $uid => $channel) {
-                self::insert([
-                    'users_id' => $uid,
-                    'itemtype' => $parentType,
-                    'items_id' => $parentId,
-                    'event'    => self::EVENT_SOLUTION_REFUSED,
-                    'channel'  => $channel,
-                    'title'    => $title,
-                    'message'  => __('Solution refused', 'notifier'),
-                    'url'      => $baseUrl,
-                ]);
-            }
-            return;
-        }
-
-        // ITEM_ADD: new solution proposed — notify all actors
-        if (!$isCreate && !in_array('status', $item->updates ?? [], true)) {
-            return; // update but not a status change — ignore
-        }
-
+        $actor   = self::actionAuthor($item);
+        $message = __('Solution proposed', 'notifier');
         $targets = self::collectActorsForItil($parent);
-        unset($targets[$actor]);
-        if (empty($targets)) {
-            return;
-        }
-
-        foreach ($targets as $uid => $channel) {
-            self::insert([
-                'users_id' => $uid,
-                'itemtype' => $parentType,
-                'items_id' => $parentId,
-                'event'    => self::EVENT_SOLUTION,
-                'channel'  => $channel,
-                'title'    => $title,
-                'message'  => __('Solution proposed', 'notifier'),
-                'url'      => $baseUrl,
-            ]);
-        }
-
-        // Notify other technicians who have notify_others = 1
-        $parentEntityId3 = (int)($parent->fields['entities_id'] ?? 0);
-        $others = self::collectOtherTechnicians($targets, $parentType, $parentEntityId3);
-        unset($others[$actor]);
-        foreach ($others as $uid => $channel) {
-            self::insert([
-                'users_id' => $uid,
-                'itemtype' => $parentType,
-                'items_id' => $parentId,
-                'event'    => self::EVENT_SOLUTION,
-                'channel'  => $channel,
-                'title'    => $title,
-                'message'  => __('Solution proposed', 'notifier'),
-                'url'      => $baseUrl,
-            ]);
-        }
+        self::notify($targets, $parent, self::EVENT_SOLUTION, $message, $actor);
+        self::notifyOthers($targets, $parent, self::EVENT_SOLUTION, $message, $actor);
     }
 
-    // Only ASSIGN (CommonITILActor::ASSIGN = 2) gets a bell — requesters
-    // and observers are noise during ticket creation. Hard-coded to avoid
-    // a use-statement dependency in hook context.
+    // Only assignees get a bell — requesters and observers are noise during
+    // ticket creation. Other edits of the link (e.g. its e-mail options) are
+    // not a new assignment.
+    private static function isNewAssignment(CommonDBTM $item, string $memberField): bool
+    {
+        return (int)($item->fields['type'] ?? 0) === CommonITILActor::ASSIGN
+            && (int)($item->fields[$memberField] ?? 0) > 0
+            && (empty($item->updates) || array_intersect($item->updates, ['type', $memberField]));
+    }
+
     private static function handleItilUserLink(CommonDBTM $item, string $parentType, string $fk): void
     {
-        $linkType = (int)($item->fields['type'] ?? 0);
-        if ($linkType !== 2) {
+        if (!self::isNewAssignment($item, 'users_id')) {
+            return;
+        }
+        $parent = self::loadParent($parentType, (int)($item->fields[$fk] ?? 0));
+        if ($parent === null) {
             return;
         }
 
-        $targetUser = (int)($item->fields['users_id'] ?? 0);
-        $parentId   = (int)($item->fields[$fk] ?? 0);
-        if ($targetUser <= 0 || $parentId <= 0) {
-            return;
-        }
-
-        if ($targetUser === self::actionAuthor($item)) {
-            return;
-        }
-
-        $parent = new $parentType();
-        if (!$parent->getFromDB($parentId)) {
-            return;
-        }
-
-        self::insert([
-            'users_id' => $targetUser,
-            'itemtype' => $parentType,
-            'items_id' => $parentId,
-            'event'    => self::EVENT_ASSIGNED,
-            'channel'  => 'direct',
-            'title'    => self::formatItemTitle($parent),
-            'message'  => __('You have been assigned', 'notifier'),
-            'url'      => $parentType::getFormURLWithID($parentId, false),
-        ]);
+        $targets = [(int)$item->fields['users_id'] => 'direct'];
+        self::notify($targets, $parent, self::EVENT_ASSIGNED, __('You have been assigned', 'notifier'), self::actionAuthor($item));
     }
 
     private static function handleItilGroupLink(CommonDBTM $item, string $parentType, string $fk): void
     {
-        global $DB;
-
-        $linkType = (int)($item->fields['type'] ?? 0);
-        if ($linkType !== 2) {
+        if (!self::isNewAssignment($item, 'groups_id')) {
+            return;
+        }
+        $parent = self::loadParent($parentType, (int)($item->fields[$fk] ?? 0));
+        if ($parent === null) {
             return;
         }
 
-        $groupId  = (int)($item->fields['groups_id'] ?? 0);
-        $parentId = (int)($item->fields[$fk] ?? 0);
-        if ($groupId <= 0 || $parentId <= 0) {
-            return;
-        }
-
-        $parent = new $parentType();
-        if (!$parent->getFromDB($parentId)) {
-            return;
-        }
-
-        $rs = $DB->request([
-            'SELECT'     => ['gu.users_id'],
-            'FROM'       => 'glpi_groups_users AS gu',
-            'INNER JOIN' => [
-                'glpi_users AS u' => ['ON' => ['u' => 'id', 'gu' => 'users_id']],
-            ],
-            'WHERE' => [
-                'gu.groups_id' => $groupId,
-                'u.is_active'  => 1,
-                'u.is_deleted' => 0,
-            ],
-        ]);
-
-        $title   = self::formatItemTitle($parent);
-        $baseUrl = $parentType::getFormURLWithID($parentId, false);
-        $actor   = self::actionAuthor($item);
-
-        foreach ($rs as $row) {
-            $uid = (int)$row['users_id'];
-            if ($uid <= 0 || $uid === $actor) {
-                continue;
-            }
-            self::insert([
-                'users_id' => $uid,
-                'itemtype' => $parentType,
-                'items_id' => $parentId,
-                'event'    => self::EVENT_ASSIGNED,
-                'channel'  => 'group',
-                'title'    => $title,
-                'message'  => __('Your group has been assigned', 'notifier'),
-                'url'      => $baseUrl,
-            ]);
-        }
+        $targets = array_fill_keys(self::groupMembers([(int)$item->fields['groups_id']]), 'group');
+        self::notify($targets, $parent, self::EVENT_ASSIGNED, __('Your group has been assigned', 'notifier'), self::actionAuthor($item));
     }
 
     private static function handleProjectTaskTeamLink(CommonDBTM $item): void
     {
-        global $DB;
-
-        $taskId = (int)($item->fields['projecttasks_id'] ?? 0);
-        $memberType = (string)($item->fields['itemtype'] ?? '');
-        $memberId   = (int)($item->fields['items_id'] ?? 0);
-        if ($taskId <= 0 || $memberId <= 0) {
+        $task = self::loadParent('ProjectTask', (int)($item->fields['projecttasks_id'] ?? 0));
+        if ($task === null) {
             return;
         }
 
-        $task = new ProjectTask();
-        if (!$task->getFromDB($taskId)) {
-            return;
+        $targets = self::usersFromTarget((string)($item->fields['itemtype'] ?? ''), (int)($item->fields['items_id'] ?? 0));
+        self::notify($targets, $task, self::EVENT_ASSIGNED, __('You have been added to a project task', 'notifier'), self::actionAuthor($item));
+    }
+
+    /**
+     * @return array<int,string> [user_id => channel] for a user or a group
+     */
+    private static function usersFromTarget(string $itemtype, int $items_id): array
+    {
+        if ($itemtype === 'User' && $items_id > 0) {
+            return [$items_id => 'direct'];
         }
-
-        $actor = self::actionAuthor($item);
-        $targets = [];
-
-        if ($memberType === 'User') {
-            if ($memberId !== $actor) {
-                $targets[$memberId] = 'direct';
-            }
-        } elseif ($memberType === 'Group') {
-            $allGroups = self::expandGroupsWithSubgroups([$memberId]);
-            $rs = $DB->request([
-                'SELECT'     => ['gu.users_id'],
-                'FROM'       => 'glpi_groups_users AS gu',
-                'INNER JOIN' => [
-                    'glpi_users AS u' => ['ON' => ['u' => 'id', 'gu' => 'users_id']],
-                ],
-                'WHERE' => [
-                    'gu.groups_id' => $allGroups,
-                    'u.is_active'  => 1,
-                    'u.is_deleted' => 0,
-                ],
-            ]);
-            foreach ($rs as $row) {
-                $uid = (int)$row['users_id'];
-                if ($uid > 0 && $uid !== $actor) {
-                    $targets[$uid] = 'group';
-                }
-            }
-        }
-
-        if (empty($targets)) {
-            return;
-        }
-
-        $title   = self::formatItemTitle($task);
-        $baseUrl = ProjectTask::getFormURLWithID($taskId, false);
-
-        foreach ($targets as $uid => $channel) {
-            self::insert([
-                'users_id' => $uid,
-                'itemtype' => 'ProjectTask',
-                'items_id' => $taskId,
-                'event'    => self::EVENT_ASSIGNED,
-                'channel'  => $channel,
-                'title'    => $title,
-                'message'  => __('You have been added to a project task', 'notifier'),
-                'url'      => $baseUrl,
-            ]);
-        }
+        return $itemtype === 'Group' ? array_fill_keys(self::groupMembers([$items_id]), 'group') : [];
     }
 
     // ------------------------------------------------------------------ actor collection
@@ -910,7 +602,7 @@ class Notification extends CommonDBTM
      * actor) or 'group' (via group link). Direct beats group when both
      * apply, so a group-only opt-out can't silence a personal actor.
      */
-    private static function collectActorsForItil(CommonDBTM $item): array
+    private static function collectActorsForItil(CommonDBTM $item, bool $onlyAssignees = false): array
     {
         global $DB;
 
@@ -926,122 +618,34 @@ class Notification extends CommonDBTM
             return [];
         }
 
-        $users  = [];
-        $groups = [];
+        $where = [$linkMap[$type]['fk'] => $id];
+        if ($onlyAssignees) {
+            $where['type'] = CommonITILActor::ASSIGN;
+        }
 
-        // Fetch users with their actor type (1=requester, 2=assignee, 3=observer)
+        $users = [];
         $rs = $DB->request([
-            'SELECT' => ['users_id', 'type'],
+            'SELECT' => ['users_id'],
             'FROM'   => $linkMap[$type]['users'],
-            'WHERE'  => [$linkMap[$type]['fk'] => $id],
+            'WHERE'  => $where,
         ]);
         foreach ($rs as $row) {
-            $uid = (int)$row['users_id'];
-            if ($uid > 0) {
-                // Store channel keyed as 'direct', preserve actor_type for filtering
-                $users[$uid] = ['channel' => 'direct', 'actor_type' => (int)$row['type']];
+            if ((int)$row['users_id'] > 0) {
+                $users[(int)$row['users_id']] = 'direct';
             }
         }
 
+        $groups = [];
         $rs = $DB->request([
             'SELECT' => ['groups_id'],
             'FROM'   => $linkMap[$type]['groups'],
-            'WHERE'  => [$linkMap[$type]['fk'] => $id],
+            'WHERE'  => $where,
         ]);
         foreach ($rs as $row) {
-            $gid = (int)$row['groups_id'];
-            if ($gid > 0) {
-                $groups[$gid] = $gid;
-            }
+            $groups[] = (int)$row['groups_id'];
         }
 
-        if (!empty($groups)) {
-            $allGroups = self::expandGroupsWithSubgroups(array_values($groups));
-            $rs = $DB->request([
-                'SELECT' => ['users_id'],
-                'FROM'   => 'glpi_groups_users',
-                'WHERE'  => ['groups_id' => $allGroups],
-            ]);
-            foreach ($rs as $row) {
-                $uid = (int)$row['users_id'];
-                if ($uid > 0 && !isset($users[$uid])) {
-                    $users[$uid] = ['channel' => 'group', 'actor_type' => 2]; // group members are assignees
-                }
-            }
-        }
-
-        // Return as flat channel map (backward compatible)
-        // actor_type is available via collectActorsForItilWithType()
-        $result = [];
-        foreach ($users as $uid => $data) {
-            $result[$uid] = $data['channel'];
-        }
-        return $result;
-    }
-
-    /**
-     * Same as collectActorsForItil but returns ['channel' => ..., 'actor_type' => ...]
-     * per user. Used when callers need to filter by actor type (e.g. private followups).
-     */
-    private static function collectActorsForItilWithType(CommonDBTM $item): array
-    {
-        global $DB;
-
-        $type = $item::getType();
-        $id   = (int)$item->fields['id'];
-
-        $linkMap = [
-            'Ticket'  => ['users' => 'glpi_tickets_users',  'groups' => 'glpi_groups_tickets',  'fk' => 'tickets_id'],
-            'Change'  => ['users' => 'glpi_changes_users',  'groups' => 'glpi_changes_groups',  'fk' => 'changes_id'],
-            'Problem' => ['users' => 'glpi_problems_users', 'groups' => 'glpi_groups_problems', 'fk' => 'problems_id'],
-        ];
-        if (!isset($linkMap[$type])) {
-            return [];
-        }
-
-        $users  = [];
-        $groups = [];
-
-        $rs = $DB->request([
-            'SELECT' => ['users_id', 'type'],
-            'FROM'   => $linkMap[$type]['users'],
-            'WHERE'  => [$linkMap[$type]['fk'] => $id],
-        ]);
-        foreach ($rs as $row) {
-            $uid = (int)$row['users_id'];
-            if ($uid > 0) {
-                $users[$uid] = ['channel' => 'direct', 'actor_type' => (int)$row['type']];
-            }
-        }
-
-        $rs = $DB->request([
-            'SELECT' => ['groups_id'],
-            'FROM'   => $linkMap[$type]['groups'],
-            'WHERE'  => [$linkMap[$type]['fk'] => $id],
-        ]);
-        foreach ($rs as $row) {
-            $gid = (int)$row['groups_id'];
-            if ($gid > 0) {
-                $groups[$gid] = $gid;
-            }
-        }
-
-        if (!empty($groups)) {
-            $allGroups = self::expandGroupsWithSubgroups(array_values($groups));
-            $rs = $DB->request([
-                'SELECT' => ['users_id'],
-                'FROM'   => 'glpi_groups_users',
-                'WHERE'  => ['groups_id' => $allGroups],
-            ]);
-            foreach ($rs as $row) {
-                $uid = (int)$row['users_id'];
-                if ($uid > 0 && !isset($users[$uid])) {
-                    $users[$uid] = ['channel' => 'group', 'actor_type' => 2];
-                }
-            }
-        }
-
-        return $users;
+        return $users + array_fill_keys(self::groupMembers($groups), 'group');
     }
 
     private static function collectProjectTaskMembers(int $taskId): array
@@ -1070,21 +674,7 @@ class Notification extends CommonDBTM
             }
         }
 
-        if (!empty($groups)) {
-            $rs = $DB->request([
-                'SELECT' => ['users_id'],
-                'FROM'   => 'glpi_groups_users',
-                'WHERE'  => ['groups_id' => array_values($groups)],
-            ]);
-            foreach ($rs as $row) {
-                $uid = (int)$row['users_id'];
-                if ($uid > 0 && !isset($users[$uid])) {
-                    $users[$uid] = 'group';
-                }
-            }
-        }
-
-        return $users;
+        return $users + array_fill_keys(self::groupMembers($groups), 'group');
     }
 
     /**
@@ -1141,8 +731,8 @@ class Notification extends CommonDBTM
      * selector, including sub-entities when "+ sub-entities" is chosen).
      * Falls back to the single active entity when the list is not set.
      *
-     * Only used on read paths for the logged-in user (getForUser, counters,
-     * unassigned tickets), so the session always belongs to $users_id.
+     * Only used on read paths for the logged-in user (getForUser, unassigned
+     * tickets), so the session always belongs to $users_id.
      *
      * @return array<int,true>  keys are entity IDs
      */
@@ -1162,18 +752,12 @@ class Notification extends CommonDBTM
         return $allowedEntities;
     }
 
-    // GLPI 11 has a dedicated right to see new tickets; GLPI 10 grants it with READASSIGN.
-    private static function newTicketRight(): int
-    {
-        return defined('Ticket::READNEWTICKET') ? (int)constant('Ticket::READNEWTICKET') : Ticket::READASSIGN;
-    }
-
     private static function collectAllTechnicians(CommonDBTM $item, int $entities_id): array
     {
         $right      = strtolower($item::getType()); // ticket, change, problem
         $rightsMask = Ticket::READALL;
         if ($right === 'ticket' && (int)($item->fields['status'] ?? 0) === Ticket::INCOMING) {
-            $rightsMask |= self::newTicketRight();
+            $rightsMask |= Ticket::READNEWTICKET;
         }
 
         return array_fill_keys(self::findTechnicians($right, $rightsMask, $entities_id), 'broadcast');
@@ -1267,7 +851,7 @@ class Notification extends CommonDBTM
 
     /**
      * Insert a notification row, deduplicated against the most recent
-     * unread row for the same user/item/event in the last 60 seconds —
+     * unread row for the same user/item/event/message in the last 60 seconds —
      * a single form save can fire several hooks and we don't want spam.
      */
     public static function insert(array $data): void
@@ -1294,6 +878,7 @@ class Notification extends CommonDBTM
                 'itemtype'      => $itemtype,
                 'items_id'      => $items_id,
                 'event'         => $event,
+                'message'       => (string)($data['message'] ?? ''),
                 'is_read'       => 0,
                 'date_creation' => ['>', date('Y-m-d H:i:s', time() - 60)],
             ],
@@ -1307,7 +892,7 @@ class Notification extends CommonDBTM
 
         $DB->insert('glpi_plugin_notifier_notifications', [
             'users_id'       => $users_id,
-            'actor_users_id' => (int)Session::getLoginUserID(),
+            'actor_users_id' => (int)($data['actor_users_id'] ?? 0),
             'itemtype'       => $itemtype,
             'items_id'       => $items_id,
             'event'          => $event,
@@ -1319,34 +904,6 @@ class Notification extends CommonDBTM
             'date_creation'  => $now,
             'date_mod'       => $now,
         ]);
-    }
-
-    /**
-     * Returns the GLPI ticket status integer for the given item, or 0 if not applicable.
-     */
-    private static function getTicketStatus(string $itemtype, int $items_id): int
-    {
-        global $DB;
-        if ($items_id <= 0) {
-            return 0;
-        }
-        $tableMap = [
-            'Ticket'  => 'glpi_tickets',
-            'Change'  => 'glpi_changes',
-            'Problem' => 'glpi_problems',
-        ];
-        $table = $tableMap[$itemtype] ?? null;
-        if ($table === null) {
-            return 0;
-        }
-        $rs = $DB->request([
-            'SELECT' => ['status'],
-            'FROM'   => $table,
-            'WHERE'  => ['id' => $items_id],
-            'LIMIT'  => 1,
-        ]);
-        $row = $rs->current();
-        return (int)($row['status'] ?? 0);
     }
 
     /**
@@ -1406,9 +963,6 @@ class Notification extends CommonDBTM
         if (in_array('priority', $relevant, true) || in_array('urgency', $relevant, true)) {
             $fieldMessages[] = __('Priority changed', 'notifier');
         }
-        if (in_array('_itil_assign', $relevant, true) || in_array('_actors', $relevant, true)) {
-            $fieldMessages[] = __('Actors changed', 'notifier');
-        }
         if (in_array('content', $relevant, true)) {
             $fieldMessages[] = __('Description updated', 'notifier');
         }
@@ -1440,47 +994,53 @@ class Notification extends CommonDBTM
     }
 
     /**
-     * Expands a list of group IDs to include subgroups that have recursive_membership = 1.
-     * Uses sons_cache stored by GLPI to avoid recursive queries.
+     * Active users who belong to the given groups. As in GLPI
+     * (Session::loadGroups), members of a parent group with
+     * recursive_membership = 1 also belong to its child groups.
      *
      * @param int[] $groupIds
      * @return int[]
      */
-    private static function expandGroupsWithSubgroups(array $groupIds): array
+    private static function groupMembers(array $groupIds): array
     {
         global $DB;
-        if (empty($groupIds)) {
-            return $groupIds;
-        }
 
-        $allGroups = $groupIds;
-
-        $rs = $DB->request([
-            'SELECT' => ['id', 'sons_cache', 'recursive_membership'],
-            'FROM'   => 'glpi_groups',
-            'WHERE'  => ['id' => $groupIds],
-        ]);
-
-        foreach ($rs as $row) {
-            if (!$row['recursive_membership']) {
-                continue;
+        $all = $level = array_filter($groupIds);
+        while (!empty($level)) {
+            $parents = [];
+            foreach ($DB->request(['SELECT' => ['groups_id'], 'FROM' => 'glpi_groups', 'WHERE' => ['id' => $level]]) as $row) {
+                $parents[] = (int)$row['groups_id'];
             }
-            // sons_cache is a JSON-encoded array of child group IDs
-            $sonsCache = $row['sons_cache'] ?? '';
-            if ($sonsCache && $sonsCache !== 'null') {
-                $sons = json_decode($sonsCache, true);
-                if (is_array($sons)) {
-                    foreach ($sons as $sid) {
-                        $sid = (int)$sid;
-                        if ($sid > 0 && !in_array($sid, $allGroups, true)) {
-                            $allGroups[] = $sid;
-                        }
-                    }
+            $parents = array_diff(array_filter($parents), $all);
+            $level   = [];
+            if (!empty($parents)) {
+                foreach ($DB->request(['SELECT' => ['id'], 'FROM' => 'glpi_groups', 'WHERE' => ['id' => $parents, 'recursive_membership' => 1]]) as $row) {
+                    $level[] = (int)$row['id'];
                 }
             }
+            $all = array_merge($all, $level);
+        }
+        if (empty($all)) {
+            return [];
         }
 
-        return array_unique($allGroups);
+        $rs = $DB->request([
+            'SELECT'     => ['gu.users_id'],
+            'FROM'       => 'glpi_groups_users AS gu',
+            'INNER JOIN' => [
+                'glpi_users AS u' => ['ON' => ['u' => 'id', 'gu' => 'users_id']],
+            ],
+            'WHERE' => [
+                'gu.groups_id' => $all,
+                'u.is_active'  => 1,
+                'u.is_deleted' => 0,
+            ],
+        ]);
+        $members = [];
+        foreach ($rs as $row) {
+            $members[(int)$row['users_id']] = (int)$row['users_id'];
+        }
+        return array_values($members);
     }
 
     /**
@@ -1503,9 +1063,6 @@ class Notification extends CommonDBTM
      */
     private static function handleValidation(CommonDBTM $item): void
     {
-        global $DB;
-
-        $type     = $item::getType();
         $isCreate = empty($item->updates ?? []);
         $status   = (int)($item->fields['status'] ?? 0);
 
@@ -1514,143 +1071,49 @@ class Notification extends CommonDBTM
             return;
         }
 
-        $parentMap = [
-            'TicketValidation' => ['parent' => 'Ticket', 'fk' => 'tickets_id'],
-            'ChangeValidation' => ['parent' => 'Change',  'fk' => 'changes_id'],
-        ];
-        if (!isset($parentMap[$type])) {
+        $parent = self::validationParent($item);
+        if ($parent === null) {
             return;
         }
-
-        $map      = $parentMap[$type];
-        $parentId = (int)($item->fields[$map['fk']] ?? 0);
-        if ($parentId <= 0) {
-            return;
-        }
-
-        $parent = new $map['parent']();
-        if (!$parent->getFromDB($parentId)) {
-            return;
-        }
-
-        $title   = self::formatItemTitle($parent);
-        $baseUrl = $map['parent']::getFormURLWithID($parentId, false);
-        $actor   = self::actionAuthor($item);
+        $actor = self::actionAuthor($item);
 
         if ($isCreate || $status === CommonITILValidation::WAITING) {
-            // GLPI 11 stores the validator in itemtype_target/items_id_target;
-            // GLPI 10 only has users_id_validate.
-            $targetType = $item->fields['itemtype_target'] ?? 'User';
-            $targetId   = (int)($item->fields['items_id_target'] ?? $item->fields['users_id_validate'] ?? 0);
-            $validators = [];
-            if ($targetType === 'User') {
-                $validators[$targetId] = 'direct';
-            } elseif ($targetType === 'Group' && $targetId > 0) {
-                $members = $DB->request([
-                    'SELECT' => ['users_id'],
-                    'FROM'   => 'glpi_groups_users',
-                    'WHERE'  => ['groups_id' => $targetId],
-                ]);
-                foreach ($members as $row) {
-                    $validators[(int)$row['users_id']] = 'group';
-                }
-            }
-            unset($validators[$actor]);
-            foreach ($validators as $uid => $channel) {
-                self::insert([
-                    'users_id' => $uid,
-                    'itemtype' => $map['parent'],
-                    'items_id' => $parentId,
-                    'event'    => self::EVENT_VALIDATION_ASKED,
-                    'channel'  => $channel,
-                    'title'    => $title,
-                    'message'  => __('Validation requested', 'notifier'),
-                    'url'      => $baseUrl,
-                ]);
-            }
+            $targets = self::usersFromTarget($item->fields['itemtype_target'] ?? '', (int)($item->fields['items_id_target'] ?? 0));
+            self::notify($targets, $parent, self::EVENT_VALIDATION_ASKED, __('Validation requested', 'notifier'), $actor);
             return;
         }
 
         // Validation answered (accepted or refused) — notify actors of the parent
         if (in_array($status, [CommonITILValidation::ACCEPTED, CommonITILValidation::REFUSED], true)) {
-            $targets = self::collectActorsForItil($parent);
-            unset($targets[$actor]);
             $message = $status === CommonITILValidation::ACCEPTED
                 ? __('Validation accepted', 'notifier')
                 : __('Validation refused', 'notifier');
-
-            foreach ($targets as $uid => $channel) {
-                self::insert([
-                    'users_id' => $uid,
-                    'itemtype' => $map['parent'],
-                    'items_id' => $parentId,
-                    'event'    => self::EVENT_VALIDATION_DONE,
-                    'channel'  => $channel,
-                    'title'    => $title,
-                    'message'  => $message,
-                    'url'      => $baseUrl,
-                ]);
-            }
+            self::notify(self::collectActorsForItil($parent), $parent, self::EVENT_VALIDATION_DONE, $message, $actor);
         }
+    }
+
+    private static function validationParent(CommonDBTM $item): ?CommonDBTM
+    {
+        return $item::getType() === 'TicketValidation'
+            ? self::loadParent('Ticket', (int)($item->fields['tickets_id'] ?? 0))
+            : self::loadParent('Change', (int)($item->fields['changes_id'] ?? 0));
     }
 
     private static function handleEntityTransferNotification(CommonDBTM $item, int $new_entities_id): void
     {
-        $type    = $item::getType();
-        $id      = (int)$item->fields['id'];
-        $title   = self::formatItemTitle($item);
-        $baseUrl = $item::getFormURLWithID($id, false);
         $actor   = self::actionAuthor($item);
         $message = __('Ticket transferred to your entity', 'notifier');
 
         if (!self::hasAssignee($item)) {
             // No assignee — broadcast to all technicians of the destination entity
-            $targets = self::collectAllTechnicians($item, $new_entities_id);
-            unset($targets[$actor]);
-            foreach ($targets as $uid => $channel) {
-                self::insert([
-                    'users_id' => $uid,
-                    'itemtype' => $type,
-                    'items_id' => $id,
-                    'event'    => self::EVENT_CREATED,
-                    'channel'  => $channel,
-                    'title'    => $title,
-                    'message'  => $message,
-                    'url'      => $baseUrl,
-                ]);
-            }
-        } else {
-            // Has assignees — notify current actors who have access to the new entity
-            $targets = self::collectActorsForItil($item);
-            unset($targets[$actor]);
-            foreach ($targets as $uid => $channel) {
-                self::insert([
-                    'users_id' => $uid,
-                    'itemtype' => $type,
-                    'items_id' => $id,
-                    'event'    => self::EVENT_UPDATED,
-                    'channel'  => $channel,
-                    'title'    => $title,
-                    'message'  => $message,
-                    'url'      => $baseUrl,
-                ]);
-            }
-            // Also notify other-technicians of the new entity
-            $others = self::collectOtherTechnicians($targets, $type, $new_entities_id);
-            unset($others[$actor]);
-            foreach ($others as $uid => $channel) {
-                self::insert([
-                    'users_id' => $uid,
-                    'itemtype' => $type,
-                    'items_id' => $id,
-                    'event'    => self::EVENT_UPDATED,
-                    'channel'  => $channel,
-                    'title'    => $title,
-                    'message'  => $message,
-                    'url'      => $baseUrl,
-                ]);
-            }
+            self::notify(self::collectAllTechnicians($item, $new_entities_id), $item, self::EVENT_CREATED, $message, $actor);
+            return;
         }
+
+        // $item already carries the new entity
+        $targets = self::collectActorsForItil($item);
+        self::notify($targets, $item, self::EVENT_UPDATED, $message, $actor);
+        self::notifyOthers($targets, $item, self::EVENT_UPDATED, $message, $actor);
     }
 
     private static function cleanNotificationsForEntityTransfer(string $itemtype, int $items_id, int $new_entities_id): void
@@ -1717,93 +1180,6 @@ class Notification extends CommonDBTM
     }
 
     /**
-     * Returns the category of a notification for the given user:
-     * - 'new'   : ticket has no assignee (user or group)
-     * - 'mine'  : user is directly assigned
-     * - 'team'  : user's group is assigned, but not the user directly
-     * - 'other' : user has a notification but no direct/group assignment
-     */
-    public static function classifyNotification(array $item, int $users_id): string
-    {
-        global $DB;
-
-        if ($item['itemtype'] !== 'Ticket') {
-            // For non-tickets, classify based on channel
-            if ($item['channel'] === 'direct') { return 'mine'; }
-            if ($item['channel'] === 'group')  { return 'team'; }
-            return 'other';
-        }
-
-        $ticketId = (int)$item['items_id'];
-
-        // Resolved (5) and closed (6) go to their own tabs
-        $status = (int)($item['ticket_status'] ?? 0);
-        if ($status === 6) { return 'closed'; }
-        if ($status === 5) { return 'resolved'; }
-
-        // Check if ticket has any assignee at all
-        $hasAssigneeRs = $DB->request([
-            'COUNT' => 'cpt',
-            'FROM'  => 'glpi_tickets_users',
-            'WHERE' => ['tickets_id' => $ticketId, 'type' => 2],
-        ]);
-        $row = $hasAssigneeRs->current();
-        $hasUserAssignee = (int)($row['cpt'] ?? 0) > 0;
-
-        $hasGroupAssigneeRs = $DB->request([
-            'COUNT' => 'cpt',
-            'FROM'  => 'glpi_groups_tickets',
-            'WHERE' => ['tickets_id' => $ticketId, 'type' => 2],
-        ]);
-        $row = $hasGroupAssigneeRs->current();
-        $hasGroupAssignee = (int)($row['cpt'] ?? 0) > 0;
-
-        if (!$hasUserAssignee && !$hasGroupAssignee) {
-            return 'new';
-        }
-
-        // Check if user is directly assigned
-        $directRs = $DB->request([
-            'COUNT' => 'cpt',
-            'FROM'  => 'glpi_tickets_users',
-            'WHERE' => ['tickets_id' => $ticketId, 'type' => 2, 'users_id' => $users_id],
-        ]);
-        $row = $directRs->current();
-        if ((int)($row['cpt'] ?? 0) > 0) {
-            return 'mine';
-        }
-
-        // Check if any of user's groups is assigned
-        $userGroupsRs = $DB->request([
-            'SELECT' => ['groups_id'],
-            'FROM'   => 'glpi_groups_users',
-            'WHERE'  => ['users_id' => $users_id],
-        ]);
-        $userGroupIds = [];
-        foreach ($userGroupsRs as $r) {
-            $userGroupIds[] = (int)$r['groups_id'];
-        }
-
-        if (!empty($userGroupIds)) {
-            $groupRs = $DB->request([
-                'COUNT' => 'cpt',
-                'FROM'  => 'glpi_groups_tickets',
-                'WHERE' => [
-                    'tickets_id' => $ticketId,
-                    'type'       => 2,
-                    'groups_id'  => $userGroupIds,
-                ],
-            ]);
-            $row = $groupRs->current();
-            if ((int)($row['cpt'] ?? 0) > 0) {
-                return 'team';
-            }
-        }
-
-        return 'other';
-    }
-
-    /**
      * Batch-loads the lookups getForUser() needs for a set of notification
      * rows: actor display names, source item statuses, ticket assignees
      * (users and groups) and the current user's groups.
@@ -1817,7 +1193,7 @@ class Notification extends CommonDBTM
      *     userGroups: array<int,true>
      * }
      */
-    private static function loadRowContext(array $rows, int $users_id): array
+    private static function loadRowContext(array $rows): array
     {
         global $DB;
 
@@ -1842,7 +1218,7 @@ class Notification extends CommonDBTM
             }
         }
 
-        // Actor display names — same rule as actorName()
+        // Actor display names
         if (!empty($actorIds)) {
             $rs = $DB->request([
                 'SELECT' => ['id', 'name', 'firstname', 'realname'],
@@ -1855,7 +1231,7 @@ class Notification extends CommonDBTM
             }
         }
 
-        // Source item statuses — same rule as getTicketStatus()
+        // Source item statuses
         $tableMap = ['Ticket' => 'glpi_tickets', 'Change' => 'glpi_changes', 'Problem' => 'glpi_problems'];
         foreach ($idsByType as $itemtype => $ids) {
             if (empty($ids)) {
@@ -1871,7 +1247,7 @@ class Notification extends CommonDBTM
             }
         }
 
-        // Ticket assignees — what classifyNotification() checks per row
+        // Ticket assignees
         $ticketIds = array_keys($idsByType['Ticket']);
         if (!empty($ticketIds)) {
             $rs = $DB->request([
@@ -1892,22 +1268,21 @@ class Notification extends CommonDBTM
                 $ctx['assignedGroups'][(int)$r['tickets_id']][(int)$r['groups_id']] = true;
             }
 
-            $rs = $DB->request([
-                'SELECT' => ['groups_id'],
-                'FROM'   => 'glpi_groups_users',
-                'WHERE'  => ['users_id' => $users_id],
-            ]);
-            foreach ($rs as $r) {
-                $ctx['userGroups'][(int)$r['groups_id']] = true;
-            }
+            // Includes child groups of recursive memberships
+            $ctx['userGroups'] = array_fill_keys($_SESSION['glpigroups'] ?? [], true);
         }
 
         return $ctx;
     }
 
     /**
-     * Same classification as classifyNotification(), using the lookups
-     * preloaded by loadRowContext() instead of querying per item.
+     * Returns the category (bell tab) of a notification for the given user,
+     * using the lookups preloaded by loadRowContext():
+     * - 'closed' / 'resolved': ticket status
+     * - 'new'   : ticket has no assignee (user or group)
+     * - 'mine'  : user is directly assigned
+     * - 'team'  : user's group is assigned, but not the user directly
+     * - 'other' : user has a notification but no direct/group assignment
      */
     private static function classifyWithContext(array $item, int $users_id, array $ctx): string
     {
@@ -1938,28 +1313,41 @@ class Notification extends CommonDBTM
         return 'other';
     }
 
+    /**
+     * Rows sent because of a profile right (not because the user is an actor)
+     * must disappear when the current profile no longer allows reading the item.
+     * shortcut: 3-4 queries per item for users without the "see all" right; do it
+     * in one SQL query if such users pile up hundreds of unread rows.
+     */
+    private static function canStillRead(array $row): bool
+    {
+        $type = $row['itemtype'];
+        if (
+            !in_array($type, ['Ticket', 'Change', 'Problem'], true)
+            || in_array($row['channel'], ['direct', 'group'], true)
+            || Session::haveRight(strtolower($type), Ticket::READALL)
+        ) {
+            return true;
+        }
+
+        static $cache = [];
+        $id = (int)$row['items_id'];
+        return $cache[$type][$id] ??= (new $type())->can($id, READ);
+    }
+
     public static function getForUser(int $users_id, int $limit = 100, bool $include_read = false): array
     {
         global $DB;
 
-        // Periodic cleanup: purge stale notifications roughly every 100 calls
-        // Uses a simple session counter to avoid running on every poll
-        if (!isset($_SESSION['notifier_purge_counter'])) {
-            $_SESSION['notifier_purge_counter'] = 0;
-        }
-        $_SESSION['notifier_purge_counter']++;
-        if ($_SESSION['notifier_purge_counter'] >= 100) {
-            $_SESSION['notifier_purge_counter'] = 0;
+        // Periodic cleanup, on about 1 call in 100. Not a session counter: most
+        // sessions end before 100 calls.
+        if (mt_rand(1, 100) === 1) {
             self::purgeStaleNotifications();
         }
 
         self::ensureNotificationsSchema();
 
-        $where = ['users_id' => $users_id, 'is_read' => 0];
         $filter = self::prefFilterExpression($users_id);
-        if ($filter !== null) {
-            $where[] = $filter;
-        }
 
         // Get allowed entities for this user so we can filter stored notifications
         // by the entity of the source ticket/change/problem.
@@ -1973,7 +1361,7 @@ class Notification extends CommonDBTM
 
         // Only the newest rows can make it into the returned slice, so there
         // is no need to load the user's whole backlog. Twice the limit leaves
-        // headroom for rows dropped below (deleted/merged tickets).
+        // headroom for rows dropped below (items no longer readable).
         $fetchLimit = max(1, $limit) * 2;
 
         $whereStr = "n.users_id = {$users_id}" . ($include_read ? '' : ' AND n.is_read = 0');
@@ -1990,10 +1378,10 @@ class Notification extends CommonDBTM
             LEFT JOIN glpi_projecttasks AS pt ON (n.itemtype = 'ProjectTask' AND n.items_id = pt.id)
             WHERE {$whereStr}
             AND (
-                (n.itemtype = 'Ticket'      AND t.id  IS NOT NULL AND t.entities_id  IN ({$entityIn}))
-                OR (n.itemtype = 'Change'   AND c.id  IS NOT NULL AND c.entities_id  IN ({$entityIn}))
-                OR (n.itemtype = 'Problem'  AND pr.id IS NOT NULL AND pr.entities_id IN ({$entityIn}))
-                OR (n.itemtype = 'ProjectTask' AND pt.id IS NOT NULL AND pt.entities_id IN ({$entityIn}))
+                (n.itemtype = 'Ticket'      AND t.is_deleted = 0 AND t.entities_id  IN ({$entityIn}))
+                OR (n.itemtype = 'Change'   AND c.is_deleted = 0 AND c.entities_id  IN ({$entityIn}))
+                OR (n.itemtype = 'Problem'  AND pr.is_deleted = 0 AND pr.entities_id IN ({$entityIn}))
+                OR (n.itemtype = 'ProjectTask' AND pt.is_deleted = 0 AND pt.entities_id IN ({$entityIn}))
             )
             ORDER BY n.date_creation DESC
             LIMIT {$fetchLimit}
@@ -2001,53 +1389,16 @@ class Notification extends CommonDBTM
 
         $rs = $DB->doQuery($rawSql);
 
-        // Collect all Ticket items_ids from the result to batch-check is_deleted.
-        // This avoids N+1 queries and handles tickets deleted/merged after the
-        // notification was stored (e.g. merge sets is_deleted=1 but the stored
-        // notification row was not cleaned up yet).
         $rawRows = [];
-        if ($rs) {
-            while ($row = $rs->fetch_assoc()) {
+        while ($row = $rs->fetch_assoc()) {
+            if (self::canStillRead($row)) {
                 $rawRows[] = $row;
             }
         }
-        $ticketIdsToCheck = [];
-        foreach ($rawRows as $row) {
-            if ($row['itemtype'] === 'Ticket') {
-                $ticketIdsToCheck[(int)$row['items_id']] = true;
-            }
-        }
-        $deletedTicketIds = [];
-        if (!empty($ticketIdsToCheck)) {
-            $deletedRs = $DB->doQuery(
-                'SELECT id FROM glpi_tickets WHERE id IN ('
-                . implode(',', array_keys($ticketIdsToCheck))
-                . ') AND is_deleted = 1'
-            );
-            while ($dr = $deletedRs->fetch_assoc()) {
-                $deletedTicketIds[(int)$dr['id']] = true;
-            }
-            // Also clean up those stale rows so they don't accumulate
-            if (!empty($deletedTicketIds)) {
-                $DB->delete('glpi_plugin_notifier_notifications', [
-                    'itemtype' => 'Ticket',
-                    new QueryExpression(
-                        '`items_id` IN (' . implode(',', array_keys($deletedTicketIds)) . ')'
-                    ),
-                ]);
-            }
-        }
-
-        // Drop notifications for tickets that were deleted or merged
-        $rawRows = array_values(array_filter(
-            $rawRows,
-            fn(array $row): bool => !($row['itemtype'] === 'Ticket'
-                && isset($deletedTicketIds[(int)$row['items_id']]))
-        ));
 
         // Load everything the rows need in a fixed number of queries instead
         // of several queries per row (actor, status and category lookups).
-        $ctx = self::loadRowContext($rawRows, $users_id);
+        $ctx = self::loadRowContext($rawRows);
 
         $rows = [];
         $storedTicketIds = [];
@@ -2095,7 +1446,7 @@ class Notification extends CommonDBTM
         global $DB;
 
         $canSeeAll = (bool)Session::haveRight('ticket', Ticket::READALL);
-        if (!$canSeeAll && !Session::haveRight('ticket', self::newTicketRight())) {
+        if (!$canSeeAll && !Session::haveRight('ticket', Ticket::READNEWTICKET)) {
             return [];
         }
 
@@ -2121,7 +1472,8 @@ class Notification extends CommonDBTM
         $sevenDaysAgo = date('Y-m-d H:i:s', strtotime('-7 days'));
 
         $where = [
-            't.status'        => $canSeeAll ? ['<>', 6] : Ticket::INCOMING,
+            // Not "< SOLVED": the Approval status is 10.
+            $canSeeAll ? ['NOT' => ['t.status' => [Ticket::SOLVED, Ticket::CLOSED]]] : ['t.status' => Ticket::INCOMING],
             't.is_deleted'    => 0,
             't.date_creation' => ['>', $sevenDaysAgo],
             'tech.id'         => null,
@@ -2165,8 +1517,8 @@ class Notification extends CommonDBTM
             'LIMIT' => 100,
         ]);
 
-        // Fetch ALL ticket IDs that already have a stored row (read or unread).
-        // Those are handled by the normal DB query in getForUser/countUnread,
+        // Find which of these tickets already have a stored row (read or unread).
+        // Those are handled by the normal DB query in getForUser,
         // so we must exclude them from the reactive list to avoid double-counting.
         $storedInDb = [];
         if (count($rs) > 0) {
@@ -2176,6 +1528,7 @@ class Notification extends CommonDBTM
                 'WHERE'  => [
                     'users_id' => $users_id,
                     'itemtype' => 'Ticket',
+                    'items_id' => array_column(iterator_to_array($rs, false), 'id'),
                 ],
             ]);
             foreach ($storedRs as $r) {
@@ -2216,86 +1569,6 @@ class Notification extends CommonDBTM
     public static function getForUserIncludingRead(int $users_id, int $limit = 100): array
     {
         return self::getForUser($users_id, $limit, true);
-    }
-
-    public static function countUnread(int $users_id): int
-    {
-        global $DB;
-
-        self::ensureNotificationsSchema();
-
-        $filter    = self::prefFilterExpression($users_id);
-        $whereStr  = "n.users_id = {$users_id} AND n.is_read = 0";
-        if ($filter !== null) {
-            $whereStr .= ' AND ' . $filter->getValue();
-        }
-        $allowedEntities = self::getAllowedEntitiesForUser($users_id);
-        $entityIn = implode(',', array_keys($allowedEntities));
-
-        $rs = $DB->doQuery("
-            SELECT COUNT(*) AS cpt
-            FROM glpi_plugin_notifier_notifications AS n
-            LEFT JOIN glpi_tickets      AS t  ON (n.itemtype = 'Ticket'      AND n.items_id = t.id)
-            LEFT JOIN glpi_changes      AS c  ON (n.itemtype = 'Change'      AND n.items_id = c.id)
-            LEFT JOIN glpi_problems     AS pr ON (n.itemtype = 'Problem'     AND n.items_id = pr.id)
-            LEFT JOIN glpi_projecttasks AS pt ON (n.itemtype = 'ProjectTask' AND n.items_id = pt.id)
-            WHERE {$whereStr}
-            AND (
-                (n.itemtype = 'Ticket'      AND t.id  IS NOT NULL AND t.entities_id  IN ({$entityIn}))
-                OR (n.itemtype = 'Change'   AND c.id  IS NOT NULL AND c.entities_id  IN ({$entityIn}))
-                OR (n.itemtype = 'Problem'  AND pr.id IS NOT NULL AND pr.entities_id IN ({$entityIn}))
-                OR (n.itemtype = 'ProjectTask' AND pt.id IS NOT NULL AND pt.entities_id IN ({$entityIn}))
-            )
-        ");
-        $row    = $rs ? $rs->fetch_assoc() : [];
-        $stored = (int)($row['cpt'] ?? 0);
-
-        $unassigned       = self::getUnassignedTicketsForUser($users_id);
-        $unreadUnassigned = count(array_filter($unassigned, fn($u) => !$u['is_read']));
-
-        return $stored + $unreadUnassigned;
-    }
-
-    /**
-     * Number of unique source items with at least one unread row — what
-     * the bell badge shows. Mirrors the JS-side groupKey().
-     */
-    public static function countUnreadGroups(int $users_id): int
-    {
-        global $DB;
-
-        self::ensureNotificationsSchema();
-
-        $filter   = self::prefFilterExpression($users_id);
-        $whereStr = "n.users_id = {$users_id} AND n.is_read = 0";
-        if ($filter !== null) {
-            $whereStr .= ' AND ' . $filter->getValue();
-        }
-        $allowedEntities = self::getAllowedEntitiesForUser($users_id);
-        $entityIn = implode(',', array_keys($allowedEntities));
-
-        $rs = $DB->doQuery("
-            SELECT COUNT(DISTINCT n.itemtype, n.items_id) AS cpt
-            FROM glpi_plugin_notifier_notifications AS n
-            LEFT JOIN glpi_tickets      AS t  ON (n.itemtype = 'Ticket'      AND n.items_id = t.id)
-            LEFT JOIN glpi_changes      AS c  ON (n.itemtype = 'Change'      AND n.items_id = c.id)
-            LEFT JOIN glpi_problems     AS pr ON (n.itemtype = 'Problem'     AND n.items_id = pr.id)
-            LEFT JOIN glpi_projecttasks AS pt ON (n.itemtype = 'ProjectTask' AND n.items_id = pt.id)
-            WHERE {$whereStr}
-            AND (
-                (n.itemtype = 'Ticket'      AND t.id  IS NOT NULL AND t.entities_id  IN ({$entityIn}))
-                OR (n.itemtype = 'Change'   AND c.id  IS NOT NULL AND c.entities_id  IN ({$entityIn}))
-                OR (n.itemtype = 'Problem'  AND pr.id IS NOT NULL AND pr.entities_id IN ({$entityIn}))
-                OR (n.itemtype = 'ProjectTask' AND pt.id IS NOT NULL AND pt.entities_id IN ({$entityIn}))
-            )
-        ");
-        $row    = $rs ? $rs->fetch_assoc() : [];
-        $stored = (int)($row['cpt'] ?? 0);
-
-        $unassigned       = self::getUnassignedTicketsForUser($users_id);
-        $unreadUnassigned = count(array_filter($unassigned, fn($u) => !$u['is_read']));
-
-        return $stored + $unreadUnassigned;
     }
 
     /**
@@ -2395,11 +1668,6 @@ class Notification extends CommonDBTM
         );
     }
 
-    public static function markAllRead(int $users_id): bool
-    {
-        return self::markAllReadByTab($users_id, 'all');
-    }
-
     public static function markAllReadByTab(int $users_id, string $tab = 'all'): bool
     {
         global $DB;
@@ -2410,18 +1678,16 @@ class Notification extends CommonDBTM
 
         // Filter by tab if not 'all'
         if ($tab !== 'all') {
-            $allItems = array_filter($allItems, fn($i) => ($i['category'] ?? '') === $tab);
+            $categories = $tab === 'ended' ? ['resolved', 'closed'] : [$tab];
+            $allItems = array_filter($allItems, fn($i) => in_array($i['category'], $categories, true));
         }
 
         // Collect IDs of stored notifications to mark as read
         $storedIds = [];
-        $reactiveTickets = [];
         foreach ($allItems as $item) {
             if ($item['is_read']) continue;
-            if (isset($item['id']) && $item['id'] > 0) {
-                $storedIds[] = (int)$item['id'];
-            } elseif (($item['reactive'] ?? false) || !isset($item['id'])) {
-                $reactiveTickets[] = (int)$item['items_id'];
+            if ($item['id'] > 0) {
+                $storedIds[] = $item['id'];
             }
         }
 
@@ -2434,13 +1700,6 @@ class Notification extends CommonDBTM
                 ['is_read' => 1, 'date_mod' => $now],
                 ['users_id' => $users_id, 'is_read' => 0,
                  new QueryExpression('`id` IN (' . implode(',', $storedIds) . ')')]
-            );
-        } elseif ($tab === 'all') {
-            // Fallback: mark all for this user
-            $DB->update(
-                'glpi_plugin_notifier_notifications',
-                ['is_read' => 1, 'date_mod' => $now],
-                ['users_id' => $users_id, 'is_read' => 0]
             );
         }
 
@@ -2474,7 +1733,8 @@ class Notification extends CommonDBTM
      * Purges stale notifications:
      * - Read notifications older than 30 days
      * - Notifications for deleted or inactive users
-     * Called on every 100th poll to avoid overhead.
+     * - Unread notifications of deleted, long closed or long solved tickets
+     * Called on about 1 poll in 100 to avoid overhead.
      */
     public static function purgeStaleNotifications(): void
     {
@@ -2495,8 +1755,9 @@ class Notification extends CommonDBTM
             INNER JOIN glpi_tickets AS t ON (n.itemtype = 'Ticket' AND t.id = n.items_id)
             WHERE n.is_read = 0
             AND (
-                (t.status = 6 AND n.date_creation < NOW() - INTERVAL 7 DAY)
-                OR (t.status = 5 AND n.date_creation < NOW() - INTERVAL 30 DAY)
+                t.is_deleted = 1
+                OR (t.status = 6 AND t.closedate < NOW() - INTERVAL 7 DAY)
+                OR (t.status = 5 AND t.solvedate < NOW() - INTERVAL 30 DAY)
             )
         ");
 
@@ -2508,7 +1769,7 @@ class Notification extends CommonDBTM
         ");
     }
 
-    // PLUGIN_HOOKS item_purge — keeps the bell from dangling.
+    // PLUGIN_HOOKS item_purge and item_delete — keeps the bell from dangling.
     public static function cleanForItem($item): void
     {
         global $DB;
@@ -2518,81 +1779,28 @@ class Notification extends CommonDBTM
 
         $type = $item::getType();
 
-        // --- Ator direto removido do ticket/change/problem ---
-        // Quando Ticket_User é purgado, o usuário não é mais ator
-        // e não deve continuar recebendo notificações desse item.
-        $actorUserMap = [
-            'Ticket_User'  => ['parent' => 'Ticket',  'fk' => 'tickets_id'],
-            'Change_User'  => ['parent' => 'Change',  'fk' => 'changes_id'],
-            'Problem_User' => ['parent' => 'Problem', 'fk' => 'problems_id'],
+        // --- Ator (usuário ou grupo) removido do ticket/change/problem ---
+        // Quem não é mais ator por nenhum outro caminho deixa de ver as notificações do item.
+        $actorMap = [
+            'Ticket_User'   => ['User', 'Ticket', 'tickets_id'],
+            'Change_User'   => ['User', 'Change', 'changes_id'],
+            'Problem_User'  => ['User', 'Problem', 'problems_id'],
+            'Group_Ticket'  => ['Group', 'Ticket', 'tickets_id'],
+            'Change_Group'  => ['Group', 'Change', 'changes_id'],
+            'Group_Problem' => ['Group', 'Problem', 'problems_id'],
         ];
-        if (isset($actorUserMap[$type])) {
-            $map      = $actorUserMap[$type];
-            $uid      = (int)($item->fields['users_id'] ?? 0);
-            $parentId = (int)($item->fields[$map['fk']] ?? 0);
-            if ($uid > 0 && $parentId > 0) {
-                // Only remove if user has no other actor role on this item
-                $stillActor = $DB->request([
-                    'COUNT' => 'cpt',
-                    'FROM'  => 'glpi_' . strtolower($map['parent']) . 's_users',
-                    'WHERE' => [
-                        $map['fk']   => $parentId,
-                        'users_id'   => $uid,
-                    ],
-                ])->current();
-                if ((int)($stillActor['cpt'] ?? 0) === 0) {
+        if (isset($actorMap[$type])) {
+            [$memberType, $parentType, $fk] = $actorMap[$type];
+            $members = self::usersFromTarget($memberType, (int)($item->fields[$memberType === 'User' ? 'users_id' : 'groups_id'] ?? 0));
+            $parent  = self::loadParent($parentType, (int)($item->fields[$fk] ?? 0));
+            if ($parent !== null) {
+                $removed = array_diff_key($members, self::collectActorsForItil($parent));
+                if (!empty($removed)) {
                     $DB->delete('glpi_plugin_notifier_notifications', [
-                        'itemtype' => $map['parent'],
-                        'items_id' => $parentId,
-                        'users_id' => $uid,
+                        'itemtype' => $parentType,
+                        'items_id' => (int)$parent->fields['id'],
+                        'users_id' => array_keys($removed),
                     ]);
-                }
-            }
-            return;
-        }
-
-        // --- Grupo removido do ticket/change/problem ---
-        // Notifica membros do grupo que não são mais atores por outro caminho
-        $actorGroupMap = [
-            'Group_Ticket'  => ['parent' => 'Ticket',  'fk' => 'tickets_id',  'gtable' => 'glpi_groups_tickets'],
-            'Change_Group'  => ['parent' => 'Change',  'fk' => 'changes_id',  'gtable' => 'glpi_changes_groups'],
-            'Group_Problem' => ['parent' => 'Problem', 'fk' => 'problems_id', 'gtable' => 'glpi_groups_problems'],
-        ];
-        if (isset($actorGroupMap[$type])) {
-            $map      = $actorGroupMap[$type];
-            $groupId  = (int)($item->fields['groups_id'] ?? 0);
-            $parentId = (int)($item->fields[$map['fk']] ?? 0);
-            if ($groupId > 0 && $parentId > 0) {
-                // Get members of the removed group
-                $members = $DB->request([
-                    'SELECT' => ['users_id'],
-                    'FROM'   => 'glpi_groups_users',
-                    'WHERE'  => ['groups_id' => $groupId],
-                ]);
-                foreach ($members as $mrow) {
-                    $uid = (int)$mrow['users_id'];
-                    if ($uid <= 0) continue;
-                    // Check if user is still actor via another group or direct link
-                    $stillDirect = $DB->request([
-                        'COUNT' => 'cpt',
-                        'FROM'  => 'glpi_' . strtolower($map['parent']) . 's_users',
-                        'WHERE' => [$map['fk'] => $parentId, 'users_id' => $uid],
-                    ])->current();
-                    $stillGroup = $DB->doQuery("
-                        SELECT COUNT(*) as cpt
-                        FROM {$map['gtable']} gt
-                        INNER JOIN glpi_groups_users gu ON gu.groups_id = gt.groups_id
-                        WHERE gt.{$map['fk']} = {$parentId}
-                        AND gu.users_id = {$uid}
-                        AND gt.groups_id != {$groupId}
-                    ")->fetch_assoc();
-                    if ((int)($stillDirect['cpt'] ?? 0) === 0 && (int)($stillGroup['cpt'] ?? 0) === 0) {
-                        $DB->delete('glpi_plugin_notifier_notifications', [
-                            'itemtype' => $map['parent'],
-                            'items_id' => $parentId,
-                            'users_id' => $uid,
-                        ]);
-                    }
                 }
             }
             return;
@@ -2610,11 +1818,28 @@ class Notification extends CommonDBTM
 
         // --- Validação deletada ---
         if (in_array($type, ['TicketValidation', 'ChangeValidation'], true)) {
-            // Validation notifications are stored with the validation itemtype/id
-            $DB->delete('glpi_plugin_notifier_notifications', [
-                'itemtype' => $type,
-                'items_id' => (int)$item->fields['id'],
-            ]);
+            // A notificação do pedido é gravada no item pai, para o aprovador
+            $parent     = self::validationParent($item);
+            $validators = self::usersFromTarget($item->fields['itemtype_target'] ?? '', (int)($item->fields['items_id_target'] ?? 0));
+            // Mantém o aviso se o mesmo aprovador tem outro pedido pendente no item
+            $pending = $parent === null ? null : $DB->request([
+                'COUNT' => 'cpt',
+                'FROM'  => 'glpi_' . strtolower($type) . 's',
+                'WHERE' => [
+                    $parent::getForeignKeyField() => (int)$parent->fields['id'],
+                    'status'          => CommonITILValidation::WAITING,
+                    'itemtype_target' => $item->fields['itemtype_target'] ?? '',
+                    'items_id_target' => (int)($item->fields['items_id_target'] ?? 0),
+                ],
+            ])->current();
+            if ($pending !== null && (int)$pending['cpt'] === 0 && !empty($validators)) {
+                $DB->delete('glpi_plugin_notifier_notifications', [
+                    'itemtype' => $parent::getType(),
+                    'items_id' => (int)$parent->fields['id'],
+                    'event'    => self::EVENT_VALIDATION_ASKED,
+                    'users_id' => array_keys($validators),
+                ]);
+            }
             return;
         }
 
@@ -2623,18 +1848,5 @@ class Notification extends CommonDBTM
             'itemtype' => $type,
             'items_id' => (int)$item->fields['id'],
         ]);
-    }
-
-    private static function actorName(int $users_id): string
-    {
-        if ($users_id <= 0) {
-            return '';
-        }
-        $user = new User();
-        if (!$user->getFromDB($users_id)) {
-            return '';
-        }
-        $full = trim(($user->fields['firstname'] ?? '') . ' ' . ($user->fields['realname'] ?? ''));
-        return $full !== '' ? $full : (string)($user->fields['name'] ?? '');
     }
 }

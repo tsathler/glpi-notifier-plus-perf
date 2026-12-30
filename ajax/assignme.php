@@ -17,25 +17,25 @@ $itemtype = $_POST['itemtype'] ?? 'Ticket';
 $users_id = (int)Session::getLoginUserID();
 
 if ($items_id <= 0 || !in_array($itemtype, ['Ticket', 'Change', 'Problem'], true)) {
-    echo json_encode(['success' => false, 'message' => 'Parâmetros inválidos']);
+    echo json_encode(['success' => false, 'message' => __('Invalid parameters', 'notifier')]);
     exit;
 }
 
 // Only Ticket supports direct assignment via Ticket_User for now
 if ($itemtype !== 'Ticket') {
-    echo json_encode(['success' => false, 'message' => 'Tipo não suportado']);
+    echo json_encode(['success' => false, 'message' => __('Item type not supported', 'notifier')]);
     exit;
 }
 
 $ticket = new Ticket();
 if (!$ticket->getFromDB($items_id)) {
-    echo json_encode(['success' => false, 'message' => 'Chamado não encontrado']);
+    echo json_encode(['success' => false, 'message' => __('Ticket not found', 'notifier')]);
     exit;
 }
 
 // Ticket_User::add() does not check rights: enforce the same rules as the ticket form.
 if (!$ticket->can($items_id, READ) || !$ticket->canAssignToMe()) {
-    echo json_encode(['success' => false, 'message' => 'Você não tem permissão para assumir este chamado']);
+    echo json_encode(['success' => false, 'message' => __('You are not allowed to take this ticket', 'notifier')]);
     exit;
 }
 
@@ -48,7 +48,7 @@ $existing = $ticket_user->find([
 ]);
 
 if (!empty($existing)) {
-    echo json_encode(['success' => true, 'message' => 'Você já está atribuído a este chamado']);
+    echo json_encode(['success' => true, 'message' => __('You are already assigned to this ticket', 'notifier')]);
     exit;
 }
 
@@ -61,7 +61,7 @@ $result = $ticket_user->add([
 ]);
 
 if (!$result) {
-    echo json_encode(['success' => false, 'message' => 'Erro ao atribuir chamado']);
+    echo json_encode(['success' => false, 'message' => __('Could not assign the ticket', 'notifier')]);
     exit;
 }
 
@@ -73,4 +73,4 @@ if ((int)$ticket->fields['status'] === Ticket::INCOMING) {
     ]);
 }
 
-echo json_encode(['success' => true, 'message' => 'Chamado assumido com sucesso']);
+echo json_encode(['success' => true, 'message' => __('Ticket assigned to you', 'notifier')]);

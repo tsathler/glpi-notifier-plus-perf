@@ -2,12 +2,14 @@
 # Copyright (C) 2024-2026 DVBNL
 # This file is distributed under the same license as the Notifier plugin.
 #
-
-msgid "Notifier - In-app notifications"
-msgstr "Notifier - Notificaciones in-app"
-
-msgid "Notifier"
-msgstr "Notifier"
+msgid ""
+msgstr ""
+"Project-Id-Version: notifier\n"
+"Language: es_ES\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
 msgid "Notifications"
 msgstr "Notificaciones"
@@ -45,9 +47,6 @@ msgstr "Nueva tarea de proyecto que te concierne"
 msgid "Project task updated"
 msgstr "Tarea de proyecto actualizada"
 
-msgid "New comment"
-msgstr "Nuevo comentario"
-
 msgid "New task"
 msgstr "Nueva tarea"
 
@@ -68,9 +67,6 @@ msgstr "Todo está al día."
 
 msgid "All"
 msgstr "Todas"
-
-msgid "Unread"
-msgstr "No leídas"
 
 msgid "Settings"
 msgstr "Ajustes"
@@ -120,7 +116,7 @@ msgstr "Mostrar todas las actualizaciones"
 msgid "Hide updates"
 msgstr "Ocultar actualizaciones"
 
-msgid "Notificar movimentações em chamados que tenho acesso"
+msgid "Notify activity on tickets I have access to"
 msgstr "Notificar actividad en tickets a los que tengo acceso"
 
 msgid "New followup"
@@ -141,37 +137,34 @@ msgstr "Descripción actualizada"
 msgid "Multiple changes"
 msgstr "Múltiples cambios"
 
-msgid "Estilo de mensagem de atualização"
+msgid "Update message style"
 msgstr "Estilo de mensaje de actualización"
 
-msgid "Mensagem prioritária"
+msgid "Priority message"
 msgstr "Mensaje prioritario"
 
-msgid "Mensagens combinadas"
+msgid "Combined messages"
 msgstr "Mensajes combinados"
 
-msgid "Múltiplas alterações"
-msgstr "Múltiples cambios"
-
-msgid "Encerrados"
+msgid "Ended"
 msgstr "Cerrados"
 
-msgid "Mostrar chamados resolvidos"
+msgid "Show resolved tickets"
 msgstr "Mostrar tickets resueltos"
 
-msgid "Mostrar chamados fechados"
+msgid "Show closed tickets"
 msgstr "Mostrar tickets cerrados"
 
-msgid "Exibição de encerrados"
+msgid "Ended tickets display"
 msgstr "Visualización de cerrados"
 
-msgid "Separados (Resolvidos | Fechados)"
+msgid "Separate (Resolved | Closed)"
 msgstr "Separados (Resueltos | Cerrados)"
 
-msgid "Unificados (Encerrados)"
+msgid "Unified (Ended)"
 msgstr "Unificados (Cerrados)"
 
-msgid "Som por fila"
+msgid "Sound per queue"
 msgstr "Sonido por cola"
 
 msgid "Ticket transferred to your entity"
@@ -204,9 +197,6 @@ msgstr "no leídas"
 msgid "Open ticket"
 msgstr "Abrir ticket"
 
-msgid "All types"
-msgstr "Todos los tipos"
-
 msgid "All periods"
 msgstr "Todos los períodos"
 
@@ -231,11 +221,97 @@ msgstr "Tipo"
 msgid "User"
 msgstr "Usuario"
 
-msgid "Content"
-msgstr "Contenido"
-
 msgid "Actions"
 msgstr "Acciones"
 
 msgid "N°"
 msgstr "N°"
+
+msgid "Invalid parameters"
+msgstr "Parámetros no válidos"
+
+msgid "Item type not supported"
+msgstr "Tipo no admitido"
+
+msgid "Ticket not found"
+msgstr "Ticket no encontrado"
+
+msgid "You are not allowed to take this ticket"
+msgstr "No tienes permiso para asignarte este ticket"
+
+msgid "You are already assigned to this ticket"
+msgstr "Ya estás asignado a este ticket"
+
+msgid "Could not assign the ticket"
+msgstr "No se pudo asignar el ticket"
+
+msgid "Ticket assigned to you"
+msgstr "Ticket asignado a ti"
+
+msgid "New"
+msgstr "Nuevos"
+
+msgid "Mine"
+msgstr "Míos"
+
+msgid "Team"
+msgstr "Equipo"
+
+msgid "Others"
+msgstr "Otros"
+
+msgid "Resolved"
+msgstr "Resueltos"
+
+msgid "Closed"
+msgstr "Cerrados"
+
+msgid "Notification sound"
+msgstr "Sonido de notificación"
+
+msgid "Could not load your preferences."
+msgstr "No se pudieron cargar tus preferencias."
+
+msgid "Could not save your preferences."
+msgstr "No se pudieron guardar tus preferencias."
+
+msgid "All statuses"
+msgstr "Todos los estados"
+
+msgid "Event"
+msgstr "Evento"
+
+msgid "Details"
+msgstr "Detalle"
+
+msgid "New ticket"
+msgstr "Nuevo ticket"
+
+msgid "Assignment"
+msgstr "Asignación"
+
+msgid "Validation answered"
+msgstr "Validación respondida"
+
+msgid "Updated"
+msgstr "Actualizado"
+
+msgid "The request failed. Reload the page: your session may have expired."
+msgstr "La solicitud ha fallado. Recarga la página: tu sesión puede haber caducado."
+
+msgid "Collapse"
+msgstr "Contraer"
+
+msgid "Expand"
+msgstr "Expandir"
+
+msgid "Take ticket"
+msgstr "Asignarme el ticket"
+
+msgid "New unassigned ticket"
+msgstr "Nuevo ticket sin asignar"
+
+msgid "Notification"
+msgid_plural "Notifications"
+msgstr[0] "Notificación"
+msgstr[1] "Notificaciones"

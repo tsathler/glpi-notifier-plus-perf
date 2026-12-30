@@ -23,10 +23,8 @@ if (!empty($_GET['save'])) {
         return;
     }
 
-    GlpiPlugin\Notifier\Notification::savePreferences($users_id, $_GET);
-
     echo json_encode([
-        'success'     => true,
+        'success'     => GlpiPlugin\Notifier\Notification::savePreferences($users_id, $_GET),
         'preferences' => GlpiPlugin\Notifier\Notification::getPreferences($users_id),
     ]);
     return;

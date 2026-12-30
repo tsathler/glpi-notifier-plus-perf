@@ -92,7 +92,7 @@ Accessible via "View all" button in the bell:
 | Notification types | Tickets, Changes, Problems, Project Tasks |
 | Channel | Assigned to me / Assigned to my group |
 | Sound per queue | New, Mine, Team, Others, Ended |
-| Notify others | "Others" tab — requires STEAL right |
+| Notify others | "Others" tab — requires the "See all tickets" right |
 | Message style | Priority / Combined / Multiple updates |
 | Show resolved/closed | Toggle individually |
 | Ended display | Separate or Unified |
@@ -122,7 +122,7 @@ Accessible via "View all" button in the bell:
 
 ### Installation
 
-1. Download the zip from the [latest release](https://github.com/RicardoBarboza/glpi-plugin-notifier-plus/releases)
+1. Download the zip from the [latest release](https://github.com/tsathler/glpi-notifier-plus-perf/releases)
 2. Extract to a temporary folder
 3. Copy the `notifier/` folder to `[GLPI]/plugins/`
 4. Go to **Setup → Plugins** in GLPI
@@ -143,7 +143,7 @@ Accessible via "View all" button in the bell:
 
 ### Permissions
 
-The **Others** tab and the "Notify others" toggle are only visible to users with the **STEAL** right on tickets (bit 16384): Super-Admin, Admin, Supervisor, Beholder.
+The **Others** tab and the "Notify others" toggle are only visible to users with the **See all tickets** right (READALL).
 
 ---
 
@@ -196,7 +196,7 @@ A partir da v1.4.0, um botão **"Ver todas"** no rodapé do sino abre uma **pág
 #### Sino em tempo real
 - Badge com contador de notificações não lidas
 - Painel com 7 filas: **Todos, Novos, Meus, Equipe, Demais, Resolvidos, Fechados**
-- Polling a cada 30 segundos
+- Polling a cada 60 segundos
 - Som configurável por fila
 
 #### Cobertura completa de eventos
@@ -234,7 +234,7 @@ Acessível pelo botão "Ver todas" no sino:
 | Tipos de notificação | Chamados, Mudanças, Problemas, Tarefas de projeto |
 | Canal | Atribuído a mim / Atribuído ao meu grupo |
 | Som por fila | Novos, Meus, Equipe, Demais, Encerrados |
-| Notificar chamados que tenho acesso | Aba Demais — apenas perfis com permissão STEAL |
+| Notificar chamados que tenho acesso | Aba Demais — apenas perfis com o direito "Ver todos os chamados" |
 | Estilo de mensagem | Prioritária / Combinadas / Múltiplas alterações |
 | Mostrar resolvidos/fechados | Ligar/desligar individualmente |
 | Exibição de encerrados | Separados ou Unificados |
@@ -264,7 +264,7 @@ Acessível pelo botão "Ver todas" no sino:
 
 ### Instalação
 
-1. Baixe o arquivo zip da [última release](https://github.com/RicardoBarboza/glpi-plugin-notifier-plus/releases)
+1. Baixe o arquivo zip da [última release](https://github.com/tsathler/glpi-notifier-plus-perf/releases)
 2. Extraia o conteúdo em uma pasta temporária
 3. Copie a pasta `notifier/` para `[GLPI]/plugins/`
 4. Acesse **Configuração → Plugins** no GLPI
@@ -285,7 +285,7 @@ Acessível pelo botão "Ver todas" no sino:
 
 ### Permissões
 
-A aba **Demais** e o toggle "Notificar movimentações" são visíveis apenas para usuários com direito **STEAL** em chamados (bit 16384): Super-Admin, Admin, Supervisor, Beholder.
+A aba **Demais** e o toggle "Notificar movimentações" são visíveis apenas para usuários com o direito **Ver todos os chamados** (READALL).
 
 ---
 

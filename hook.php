@@ -33,14 +33,13 @@ function plugin_notifier_install(): bool
             KEY `user_unread` (`users_id`, `is_read`),
             KEY `date_creation` (`date_creation`)
         ) ENGINE=InnoDB DEFAULT CHARSET={$default_charset} COLLATE={$default_collation} ROW_FORMAT=DYNAMIC";
-        $DB->doQueryOrDie($query, $DB->error());
+        $DB->doQuery($query);
     } elseif (!$DB->fieldExists('glpi_plugin_notifier_notifications', 'channel')) {
         // Upgrade path: pre-channel rows get '' and bypass the read-time
         // filter — that mirrors the old insert-time gating behaviour.
-        $DB->doQueryOrDie(
+        $DB->doQuery(
             "ALTER TABLE `glpi_plugin_notifier_notifications`
-             ADD COLUMN `channel` VARCHAR(10) NOT NULL DEFAULT '' AFTER `event`",
-            $DB->error()
+             ADD COLUMN `channel` VARCHAR(10) NOT NULL DEFAULT '' AFTER `event`"
         );
     }
 
@@ -70,71 +69,65 @@ function plugin_notifier_install(): bool
             `date_mod`                    TIMESTAMP NULL DEFAULT NULL,
             PRIMARY KEY (`users_id`)
         ) ENGINE=InnoDB DEFAULT CHARSET={$default_charset} COLLATE={$default_collation} ROW_FORMAT=DYNAMIC";
-        $DB->doQueryOrDie($query, $DB->error());
+        $DB->doQuery($query);
     } else {
         // Migration: add columns added after initial release
         if (!$DB->fieldExists('glpi_plugin_notifier_preferences', 'sound_enabled')) {
-            $DB->doQueryOrDie(
+            $DB->doQuery(
                 "ALTER TABLE `glpi_plugin_notifier_preferences`
-                 ADD COLUMN `sound_enabled` TINYINT NOT NULL DEFAULT 1 AFTER `notify_projecttask_group`",
-                $DB->error()
+                 ADD COLUMN `sound_enabled` TINYINT NOT NULL DEFAULT 1 AFTER `notify_projecttask_group`"
             );
         }
         if (!$DB->fieldExists('glpi_plugin_notifier_preferences', 'sound_new')) {
-            $DB->doQueryOrDie("ALTER TABLE `glpi_plugin_notifier_preferences` ADD COLUMN `sound_new` TINYINT NOT NULL DEFAULT 1 AFTER `sound_enabled`", $DB->error());
+            $DB->doQuery("ALTER TABLE `glpi_plugin_notifier_preferences` ADD COLUMN `sound_new` TINYINT NOT NULL DEFAULT 1 AFTER `sound_enabled`");
         }
         if (!$DB->fieldExists('glpi_plugin_notifier_preferences', 'sound_mine')) {
-            $DB->doQueryOrDie("ALTER TABLE `glpi_plugin_notifier_preferences` ADD COLUMN `sound_mine` TINYINT NOT NULL DEFAULT 1 AFTER `sound_new`", $DB->error());
+            $DB->doQuery("ALTER TABLE `glpi_plugin_notifier_preferences` ADD COLUMN `sound_mine` TINYINT NOT NULL DEFAULT 1 AFTER `sound_new`");
         }
         if (!$DB->fieldExists('glpi_plugin_notifier_preferences', 'sound_team')) {
-            $DB->doQueryOrDie("ALTER TABLE `glpi_plugin_notifier_preferences` ADD COLUMN `sound_team` TINYINT NOT NULL DEFAULT 1 AFTER `sound_mine`", $DB->error());
+            $DB->doQuery("ALTER TABLE `glpi_plugin_notifier_preferences` ADD COLUMN `sound_team` TINYINT NOT NULL DEFAULT 1 AFTER `sound_mine`");
         }
         if (!$DB->fieldExists('glpi_plugin_notifier_preferences', 'sound_other')) {
-            $DB->doQueryOrDie("ALTER TABLE `glpi_plugin_notifier_preferences` ADD COLUMN `sound_other` TINYINT NOT NULL DEFAULT 1 AFTER `sound_team`", $DB->error());
+            $DB->doQuery("ALTER TABLE `glpi_plugin_notifier_preferences` ADD COLUMN `sound_other` TINYINT NOT NULL DEFAULT 1 AFTER `sound_team`");
         }
         if (!$DB->fieldExists('glpi_plugin_notifier_preferences', 'sound_ended')) {
-            $DB->doQueryOrDie("ALTER TABLE `glpi_plugin_notifier_preferences` ADD COLUMN `sound_ended` TINYINT NOT NULL DEFAULT 0 AFTER `sound_other`", $DB->error());
+            $DB->doQuery("ALTER TABLE `glpi_plugin_notifier_preferences` ADD COLUMN `sound_ended` TINYINT NOT NULL DEFAULT 0 AFTER `sound_other`");
         }
         if (!$DB->fieldExists('glpi_plugin_notifier_preferences', 'notify_others')) {
-            $DB->doQueryOrDie(
+            $DB->doQuery(
                 "ALTER TABLE `glpi_plugin_notifier_preferences`
-                 ADD COLUMN `notify_others` TINYINT NOT NULL DEFAULT 0 AFTER `sound_ended`",
-                $DB->error()
-            );
-        }
-        if (!$DB->fieldExists('glpi_plugin_notifier_preferences', 'show_resolved')) {
-            $DB->doQueryOrDie(
-                "ALTER TABLE `glpi_plugin_notifier_preferences`
-                 ADD COLUMN `show_resolved` TINYINT NOT NULL DEFAULT 1 AFTER `update_message_style`",
-                $DB->error()
-            );
-        }
-        if (!$DB->fieldExists('glpi_plugin_notifier_preferences', 'show_closed')) {
-            $DB->doQueryOrDie(
-                "ALTER TABLE `glpi_plugin_notifier_preferences`
-                 ADD COLUMN `show_closed` TINYINT NOT NULL DEFAULT 1 AFTER `show_resolved`",
-                $DB->error()
-            );
-        }
-        if (!$DB->fieldExists('glpi_plugin_notifier_preferences', 'resolved_closed_style')) {
-            $DB->doQueryOrDie(
-                "ALTER TABLE `glpi_plugin_notifier_preferences`
-                 ADD COLUMN `resolved_closed_style` VARCHAR(10) NOT NULL DEFAULT 'separate' AFTER `show_closed`",
-                $DB->error()
+                 ADD COLUMN `notify_others` TINYINT NOT NULL DEFAULT 0 AFTER `sound_ended`"
             );
         }
         if (!$DB->fieldExists('glpi_plugin_notifier_preferences', 'update_message_style')) {
-            $DB->doQueryOrDie(
+            $DB->doQuery(
                 "ALTER TABLE `glpi_plugin_notifier_preferences`
-                 ADD COLUMN `update_message_style` VARCHAR(20) NOT NULL DEFAULT 'priority' AFTER `notify_others`",
-                $DB->error()
+                 ADD COLUMN `update_message_style` VARCHAR(20) NOT NULL DEFAULT 'priority' AFTER `notify_others`"
+            );
+        }
+        if (!$DB->fieldExists('glpi_plugin_notifier_preferences', 'show_resolved')) {
+            $DB->doQuery(
+                "ALTER TABLE `glpi_plugin_notifier_preferences`
+                 ADD COLUMN `show_resolved` TINYINT NOT NULL DEFAULT 1 AFTER `update_message_style`"
+            );
+        }
+        if (!$DB->fieldExists('glpi_plugin_notifier_preferences', 'show_closed')) {
+            $DB->doQuery(
+                "ALTER TABLE `glpi_plugin_notifier_preferences`
+                 ADD COLUMN `show_closed` TINYINT NOT NULL DEFAULT 1 AFTER `show_resolved`"
+            );
+        }
+        if (!$DB->fieldExists('glpi_plugin_notifier_preferences', 'resolved_closed_style')) {
+            $DB->doQuery(
+                "ALTER TABLE `glpi_plugin_notifier_preferences`
+                 ADD COLUMN `resolved_closed_style` VARCHAR(10) NOT NULL DEFAULT 'separate' AFTER `show_closed`"
             );
         }
     }
 
     // Drop legacy RBAC artefacts from earlier versions.
     if ($DB->tableExists('glpi_plugin_notifier_profiles')) {
-        $DB->doQueryOrDie("DROP TABLE `glpi_plugin_notifier_profiles`", $DB->error());
+        $DB->doQuery("DROP TABLE `glpi_plugin_notifier_profiles`");
     }
     $DB->delete('glpi_profilerights', ['name' => 'plugin_notifier_notification']);
 
@@ -155,7 +148,7 @@ function plugin_notifier_uninstall(): bool
 
     foreach ($tables as $table) {
         if ($DB->tableExists($table)) {
-            $DB->doQueryOrDie("DROP TABLE `{$table}`", $DB->error());
+            $DB->doQuery("DROP TABLE `{$table}`");
         }
     }
 

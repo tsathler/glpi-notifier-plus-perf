@@ -10,10 +10,11 @@
     var POLL_INTERVAL_MS = 60000;
     var LS_COLLAPSED_KEY  = 'notifier:collapsed';
     var LS_TAB_KEY        = 'notifier:tab';
+    var LS_COUNTS_KEY     = 'notifier:counts:'; // + user id
     var BASE_URL          = null;
     var pollTimer         = null;
     var pollInFlight      = false;
-    var lastUnreadGroups  = null;
+    var refreshQueued     = false;
     var lastUnreadByTab   = null;
     var lastSoundPlayed   = 0;
 
@@ -47,19 +48,18 @@
         notifications:       'Notifications',
         markAllRead:         'Mark all as read',
         markAsRead:          'Mark as read',
-        markAsUnread:        'Mark as unread',
         noNotifications:     'No notifications',
         noNotificationsHint: "You're all caught up.",
         minimize:            'Minimize',
         expand:              'Expand notifications',
-        tabAll:              'Todos',
-        tabNew:              'Novos',
-        tabMine:             'Meus',
-        tabTeam:             'Equipe',
-        tabOther:            'Demais',
-        tabResolved:         'Resolvidos',
-        tabClosed:           'Fechados',
-        tabEnded:            'Encerrados',
+        tabAll:              'All',
+        tabNew:              'New',
+        tabMine:             'Mine',
+        tabTeam:             'Team',
+        tabOther:            'Other',
+        tabResolved:         'Resolved',
+        tabClosed:           'Closed',
+        tabEnded:            'Ended',
         settings:            'Settings',
         viewAll:             'View all',
         preferencesTitle:    'Notification preferences',
@@ -76,12 +76,28 @@
         close:               'Close',
         groupedUpdates:      '{n} updates',
         expandGroup:         'Show all updates',
-        collapseGroup:       'Hide updates'
+        collapseGroup:       'Hide updates',
+        soundEnabled:        'Notification sound',
+        notifyOthers:        'Notify me about activity on tickets I can access',
+        updateMessageStyle:  'Update message style',
+        updateStylePriority: 'Priority message',
+        updateStyleCombined: 'Combined messages',
+        updateStyleMultiple: 'Multiple changes',
+        showResolved:        'Show resolved tickets',
+        showClosed:          'Show closed tickets',
+        resolvedClosedStyle: 'Display of ended tickets',
+        resolvedClosedSeparate: 'Separate (Resolved | Closed)',
+        resolvedClosedEnded: 'Unified (Ended)',
+        loadFailed:          'Could not load your preferences.',
+        saveFailed:          'Could not save your preferences.',
+        ticketStatus:        { 1: 'New', 2: 'Processing (assigned)', 3: 'Processing (planned)', 4: 'Pending', 5: 'Solved', 6: 'Closed' }
     };
+
+    // Before `state`: loadTab() needs it.
+    var VALID_TABS = ['all', 'new', 'mine', 'team', 'other', 'resolved', 'closed', 'ended'];
 
     var state = {
         items: [],
-        unread: 0,
         unreadGroups: 0,
         unreadByTab: { new: 0, mine: 0, team: 0, other: 0, resolved: 0, closed: 0, ended: 0 },
         tab: loadTab(),
@@ -146,7 +162,6 @@
         return Math.floor(diff / 86400) + 'd';
     }
 
-    var VALID_TABS = ['all', 'new', 'mine', 'team', 'other', 'resolved', 'closed', 'ended'];
     function loadTab() {
         try {
             var v = localStorage.getItem(LS_TAB_KEY);
@@ -189,7 +204,7 @@
             +       '<button type="button" class="notifier-bell-tab notifier-tab-others" data-tab="other" role="tab"><span class="tab-label">' + escapeHtml(T.tabOther) + '</span><span class="tab-badge" hidden>0</span></button>'
             +       '<button type="button" class="notifier-bell-tab notifier-tab-resolved" data-tab="resolved" role="tab"><span class="tab-label">' + escapeHtml(T.tabResolved) + '</span><span class="tab-badge" hidden>0</span></button>'
             +       '<button type="button" class="notifier-bell-tab notifier-tab-closed" data-tab="closed" role="tab"><span class="tab-label">' + escapeHtml(T.tabClosed) + '</span><span class="tab-badge" hidden>0</span></button>'
-            +       '<button type="button" class="notifier-bell-tab notifier-tab-ended" data-tab="ended" role="tab"><span class="tab-label">' + escapeHtml(T.tabEnded || 'Encerrados') + '</span><span class="tab-badge" hidden>0</span></button>'
+            +       '<button type="button" class="notifier-bell-tab notifier-tab-ended" data-tab="ended" role="tab"><span class="tab-label">' + escapeHtml(T.tabEnded) + '</span><span class="tab-badge" hidden>0</span></button>'
             +       '<button type="button" class="notifier-bell-markall">' + escapeHtml(T.markAllRead) + '</button>'
             +     '</div>'
             +   '</div>'
@@ -288,20 +303,16 @@
         return order.map(function(k) { return byKey[k]; });
     }
 
-    // Group-level actions need every matching event, not just the
-    // tab-filtered ones — so they cover read events on the Unread tab too.
-    function eventsForKey(key) {
-        var sep = key.indexOf(':');
-        if (sep < 0) return [];
-        var itemtype = key.substring(0, sep);
-        var itemsId  = parseInt(key.substring(sep + 1), 10);
+    // Group-level actions cover every unread event of the item, not just the
+    // tab-filtered ones.
+    function unreadEventsForKey(key) {
         return state.items.filter(function(ev) {
-            return ev.itemtype === itemtype && ev.items_id === itemsId;
+            return groupKey(ev) === key && !ev.is_read;
         });
     }
 
     function formatGroupedUpdates(n) {
-        return (T.groupedUpdates || '{n} updates').replace('{n}', n);
+        return T.groupedUpdates.replace('{n}', n);
     }
 
     function render() {
@@ -339,6 +350,13 @@
             if (resolvedTab) { resolvedTab.hidden = !state.showResolved; }
             if (closedTab) { closedTab.hidden = !state.showClosed; }
             if (endedTab) { endedTab.hidden = true; }
+        }
+
+        // The remembered tab may no longer be available to this user.
+        var activeTab = wrap.querySelector('.notifier-bell-tab[data-tab="' + state.tab + '"]');
+        if (activeTab && activeTab.hidden) {
+            state.tab = 'all';
+            saveTab(state.tab);
         }
 
         var tabBtns = wrap.querySelectorAll('.notifier-bell-tab');
@@ -386,29 +404,37 @@
         });
     }
 
+    // A real link, so keyboard, middle-click and open-in-new-tab work.
+    // Open-redirect guard: the `url` column is a VARCHAR(500) with no DB
+    // constraint, refuse off-origin even though getFormURLWithID() should
+    // never produce one.
+    function titleHtml(url, cls, html) {
+        return url && isSameOrigin(url)
+            ? '<a class="' + cls + '" href="' + escapeHtml(url) + '">' + html + '</a>'
+            : '<div class="' + cls + '">' + html + '</div>';
+    }
+
+    function markReadButtonHtml() {
+        var label = escapeHtml(T.markAsRead);
+        return '<button type="button" class="notifier-bell-item-toggle"'
+            + ' title="' + label + '" aria-label="' + label + '">'
+            + '<i class="fas fa-check"></i>'
+            + '</button>';
+    }
+
+    // The bell only lists unread notifications (see visibleItems).
     function buildGroupNode(group) {
-        var unreadEvents = group.events.filter(function(e) { return !e.is_read; });
-        var groupUnread  = unreadEvents.length > 0;
         var primary      = group.events[0];
         var batched      = group.events.length > 1;
         var isExpanded   = batched && state.expanded.has(group.key);
 
         var li = document.createElement('li');
         li.className = 'notifier-bell-group notifier-event-' + escapeHtml(primary.event)
-            + (groupUnread ? ' is-unread' : ' is-read')
+            + ' is-unread'
             + (batched     ? ' is-batched' : '')
             + (isExpanded  ? ' is-expanded' : '');
         li.dataset.key = group.key;
         li.dataset.url = group.url;
-
-        var toggleAction = groupUnread ? 'group-read' : 'group-unread';
-        var toggleIcon   = groupUnread ? 'fa-check'   : 'fa-rotate-left';
-        var toggleLabel  = groupUnread ? T.markAsRead : T.markAsUnread;
-        var toggleHtml = '<button type="button" class="notifier-bell-item-toggle"'
-            + ' data-action="' + toggleAction + '"'
-            + ' title="' + toggleLabel + '" aria-label="' + toggleLabel + '">'
-            + '<i class="fas ' + toggleIcon + '"></i>'
-            + '</button>';
 
         var expandHtml = '';
         var metaExtra  = '';
@@ -426,12 +452,11 @@
         }
 
         var header = document.createElement('div');
-        header.className = 'notifier-bell-item notifier-bell-group-header'
-            + (groupUnread ? ' is-unread' : ' is-read');
+        header.className = 'notifier-bell-item notifier-bell-group-header is-unread';
         header.innerHTML = ''
             + '<div class="notifier-bell-item-icon"><i class="fas ' + eventIcon(primary.event) + '"></i></div>'
             + '<div class="notifier-bell-item-body">'
-            +   '<div class="notifier-bell-item-title">' + escapeHtml(group.title) + '</div>'
+            +   titleHtml(group.url, 'notifier-bell-item-title', escapeHtml(group.title))
             +   '<div class="notifier-bell-item-msg">'
             +     (primary.actor_name ? '<strong>' + escapeHtml(primary.actor_name) + '</strong> ' : '')
             +     escapeHtml(primary.message)
@@ -444,7 +469,7 @@
             +   '</div>'
             + '</div>'
             + expandHtml
-            + toggleHtml;
+            + markReadButtonHtml();
         li.appendChild(header);
 
         if (isExpanded) {
@@ -461,30 +486,19 @@
 
     function buildSubNode(item) {
         var li = document.createElement('li');
-        li.className = 'notifier-bell-sub-item notifier-event-' + escapeHtml(item.event)
-            + (item.is_read ? ' is-read' : ' is-unread');
+        li.className = 'notifier-bell-sub-item notifier-event-' + escapeHtml(item.event) + ' is-unread';
         li.dataset.id = item.id;
         li.dataset.url = item.url;
-
-        var toggleAction = item.is_read ? 'unread' : 'read';
-        var toggleIcon   = item.is_read ? 'fa-rotate-left' : 'fa-check';
-        var toggleLabel  = item.is_read ? T.markAsUnread : T.markAsRead;
-        var toggleHtml = '<button type="button" class="notifier-bell-item-toggle"'
-            + ' data-action="' + toggleAction + '"'
-            + ' title="' + toggleLabel + '" aria-label="' + toggleLabel + '">'
-            + '<i class="fas ' + toggleIcon + '"></i>'
-            + '</button>';
 
         li.innerHTML = ''
             + '<div class="notifier-bell-sub-icon"><i class="fas ' + eventIcon(item.event) + '"></i></div>'
             + '<div class="notifier-bell-sub-body">'
-            +   '<div class="notifier-bell-sub-msg">'
-            +     (item.actor_name ? '<strong>' + escapeHtml(item.actor_name) + '</strong> ' : '')
-            +     escapeHtml(item.message)
-            +   '</div>'
+            +   titleHtml(item.url, 'notifier-bell-sub-msg',
+                    (item.actor_name ? '<strong>' + escapeHtml(item.actor_name) + '</strong> ' : '')
+                    + escapeHtml(item.message))
             +   '<div class="notifier-bell-item-meta">' + escapeHtml(timeAgo(item.date_creation)) + '</div>'
             + '</div>'
-            + toggleHtml;
+            + markReadButtonHtml();
         return li;
     }
 
@@ -501,21 +515,13 @@
         }
     }
 
-    var TICKET_STATUS = {
-        1: { label: 'Novo',        color: '#4caf50', icon: 'fa-circle' },
-        2: { label: 'Em andamento', color: '#2196f3', icon: 'fa-circle' },
-        3: { label: 'Em andamento', color: '#2196f3', icon: 'fa-circle' },
-        4: { label: 'Pendente',    color: '#ff9800', icon: 'fa-circle' },
-        5: { label: 'Resolvido',   color: '#9c27b0', icon: 'fa-circle' },
-        6: { label: 'Fechado',     color: '#607d8b', icon: 'fa-circle' },
-    };
+    var STATUS_COLORS = { 1: '#4caf50', 2: '#2196f3', 3: '#2196f3', 4: '#ff9800', 5: '#9c27b0', 6: '#607d8b' };
 
     function statusBadgeHtml(status) {
-        if (!status) { return ''; }
-        var s = TICKET_STATUS[status];
-        if (!s) { return ''; }
-        return '<span class="notifier-status-badge" style="color:' + s.color + '">'
-            + '<i class="fas fa-circle"></i> ' + escapeHtml(s.label)
+        var color = STATUS_COLORS[status];
+        if (!color) { return ''; }
+        return '<span class="notifier-status-badge" style="color:' + color + '">'
+            + '<i class="fas fa-circle"></i> ' + escapeHtml(T.ticketStatus[status])
             + '</span>';
     }
 
@@ -542,21 +548,28 @@
             });
     }
 
-    function fireMarkUnread(id) {
-        if (id < 0) {
-            state.items = state.items.map(function(item) {
-                if (item.id === id) { return Object.assign({}, item, { is_read: false }); }
-                return item;
-            });
-            return Promise.resolve();
-        }
-        return fetchJson(BASE_URL + '/ajax/markunread.php?id=' + encodeURIComponent(id))
+    // One request per item, however many events it has.
+    function fireMarkGroupRead(key) {
+        var events = unreadEventsForKey(key);
+        if (!events.length) return Promise.resolve();
+        // A synthetic event is always alone: the server only adds it when the
+        // ticket has no stored notification.
+        if (events[0].id < 0) return fireMarkRead(events[0].id);
+        return fetchJson(BASE_URL + '/ajax/markread.php?ticket_id=' + encodeURIComponent(events[0].items_id)
+                + '&itemtype=' + encodeURIComponent(events[0].itemtype))
             .catch(function(err) {
-                if (window.console) console.warn('[notifier] markunread failed:', err);
+                if (window.console) console.warn('[notifier] markread failed:', err);
             });
     }
 
     // ---------------------------------------------------------------- preferences modal
+
+    function switchHtml(pref, label, small) {
+        return '<label class="notifier-switch' + (small ? ' notifier-switch-sm' : '') + '">'
+            + '<input type="checkbox" data-pref="' + pref + '" aria-label="' + escapeHtml(label) + '" checked>'
+            + '<span class="notifier-switch-slider"></span>'
+            + '</label>';
+    }
 
     function buildPreferencesModal() {
         var overlay = document.createElement('div');
@@ -564,29 +577,21 @@
         overlay.setAttribute('role', 'dialog');
         overlay.setAttribute('aria-modal', 'true');
         overlay.setAttribute('aria-label', T.preferencesTitle);
-        overlay.hidden = true;
 
         var rows = PREF_TYPES.map(function(p) {
+            var type = T[p.typeLabelKey];
             return ''
                 + '<tr>'
-                +   '<th scope="row">' + escapeHtml(T[p.typeLabelKey] || p.slug) + '</th>'
-                +   '<td>'
-                +     '<label class="notifier-switch" title="' + escapeHtml(T.colDirect) + '">'
-                +       '<input type="checkbox" data-pref="' + p.direct + '" checked>'
-                +       '<span class="notifier-switch-slider"></span>'
-                +     '</label>'
-                +   '</td>'
-                +   '<td>'
-                +     '<label class="notifier-switch" title="' + escapeHtml(T.colGroup) + '">'
-                +       '<input type="checkbox" data-pref="' + p.group + '" checked>'
-                +       '<span class="notifier-switch-slider"></span>'
-                +     '</label>'
-                +   '</td>'
+                +   '<th scope="row">' + escapeHtml(type) + '</th>'
+                +   '<td>' + switchHtml(p.direct, type + ' - ' + T.colDirect) + '</td>'
+                +   '<td>' + switchHtml(p.group, type + ' - ' + T.colGroup) + '</td>'
                 + '</tr>';
         }).join('');
 
+        var endedLabel = state.resolvedClosedStyle === 'ended' ? T.tabEnded : T.tabResolved + ' / ' + T.tabClosed;
+
         overlay.innerHTML = ''
-            + '<div class="notifier-modal">'
+            + '<div class="notifier-modal" tabindex="-1">'
             +   '<div class="notifier-modal-header">'
             +     '<h3 class="notifier-modal-title"><i class="fas fa-cog"></i> ' + escapeHtml(T.preferencesTitle) + '</h3>'
             +     '<button type="button" class="notifier-modal-close" aria-label="' + escapeHtml(T.close) + '" title="' + escapeHtml(T.close) + '">'
@@ -607,104 +612,83 @@
             +     '</table>'
             +     '<div class="notifier-pref-sound">'
             +       '<label class="notifier-pref-sound-label">'
-            +         '<i class="fas fa-volume-up"></i> ' + escapeHtml(T.soundEnabled || 'Som de notificação') + '</label>'
-            +       '<label class="notifier-switch">'
-            +         '<input type="checkbox" data-pref="sound_enabled" checked>'
-            +         '<span class="notifier-switch-slider"></span>'
-            +       '</label>'
+            +         '<i class="fas fa-volume-up"></i> ' + escapeHtml(T.soundEnabled) + '</label>'
+            +       switchHtml('sound_enabled', T.soundEnabled)
             +     '</div>'
             +     '<div class="notifier-pref-sound-subtoggle" id="notifier-sound-subtoggle">'
             +       '<div class="notifier-sound-sub-item">'
-            +         '<label class="notifier-pref-sound-sublabel"><i class="fas fa-plus-circle"></i> ' + escapeHtml(T.tabNew || 'Novos') + '</label>'
-            +         '<label class="notifier-switch notifier-switch-sm"><input type="checkbox" data-pref="sound_new" checked><span class="notifier-switch-slider"></span></label>'
+            +         '<label class="notifier-pref-sound-sublabel"><i class="fas fa-plus-circle"></i> ' + escapeHtml(T.tabNew) + '</label>'
+            +         switchHtml('sound_new', T.soundEnabled + ' - ' + T.tabNew, true)
             +       '</div>'
             +       '<div class="notifier-sound-sub-item">'
-            +         '<label class="notifier-pref-sound-sublabel"><i class="fas fa-user"></i> ' + escapeHtml(T.tabMine || 'Meus') + '</label>'
-            +         '<label class="notifier-switch notifier-switch-sm"><input type="checkbox" data-pref="sound_mine" checked><span class="notifier-switch-slider"></span></label>'
+            +         '<label class="notifier-pref-sound-sublabel"><i class="fas fa-user"></i> ' + escapeHtml(T.tabMine) + '</label>'
+            +         switchHtml('sound_mine', T.soundEnabled + ' - ' + T.tabMine, true)
             +       '</div>'
             +       '<div class="notifier-sound-sub-item">'
-            +         '<label class="notifier-pref-sound-sublabel"><i class="fas fa-users"></i> ' + escapeHtml(T.tabTeam || 'Equipe') + '</label>'
-            +         '<label class="notifier-switch notifier-switch-sm"><input type="checkbox" data-pref="sound_team" checked><span class="notifier-switch-slider"></span></label>'
+            +         '<label class="notifier-pref-sound-sublabel"><i class="fas fa-users"></i> ' + escapeHtml(T.tabTeam) + '</label>'
+            +         switchHtml('sound_team', T.soundEnabled + ' - ' + T.tabTeam, true)
             +       '</div>'
-            +       (state.canSeeOthers ? '<div class="notifier-sound-sub-item">'
-            +         '<label class="notifier-pref-sound-sublabel"><i class="fas fa-bell"></i> ' + escapeHtml(T.tabOther || 'Demais') + '</label>'
-            +         '<label class="notifier-switch notifier-switch-sm"><input type="checkbox" data-pref="sound_other" checked><span class="notifier-switch-slider"></span></label>'
-            +       '</div>' : '')
+            +       '<div class="notifier-sound-sub-item">'
+            +         '<label class="notifier-pref-sound-sublabel"><i class="fas fa-bell"></i> ' + escapeHtml(T.tabOther) + '</label>'
+            +         switchHtml('sound_other', T.soundEnabled + ' - ' + T.tabOther, true)
+            +       '</div>'
             +       (state.showResolved || state.showClosed ? '<div class="notifier-sound-sub-item">'
-            +         '<label class="notifier-pref-sound-sublabel notifier-sound-ended-label"><i class="fas fa-check-circle"></i> ' + escapeHtml(state.resolvedClosedStyle === 'ended' ? (T.tabEnded || 'Encerrados') : (T.tabResolved || 'Resolvidos') + ' / ' + (T.tabClosed || 'Fechados')) + '</label>'
-            +         '<label class="notifier-switch notifier-switch-sm"><input type="checkbox" data-pref="sound_ended"><span class="notifier-switch-slider"></span></label>'
+            +         '<label class="notifier-pref-sound-sublabel"><i class="fas fa-check-circle"></i> ' + escapeHtml(endedLabel) + '</label>'
+            +         switchHtml('sound_ended', T.soundEnabled + ' - ' + endedLabel, true)
             +       '</div>' : '')
             +     '</div>'
             +     (state.canSeeOthers ? '<div class="notifier-pref-sound">'
             +       '<label class="notifier-pref-sound-label">'
-            +         '<i class="fas fa-bell"></i> ' + escapeHtml(T.notifyOthers || 'Notificar movimentações em chamados que tenho acesso') + '</label>'
-            +       '<label class="notifier-switch">'
-            +         '<input type="checkbox" data-pref="notify_others">'
-            +         '<span class="notifier-switch-slider"></span>'
-            +       '</label>'
+            +         '<i class="fas fa-bell"></i> ' + escapeHtml(T.notifyOthers) + '</label>'
+            +       switchHtml('notify_others', T.notifyOthers)
             +     '</div>' : '')
             +     '<div class="notifier-pref-sound">'
             +       '<label class="notifier-pref-sound-label">'
-            +         '<i class="fas fa-edit"></i> ' + escapeHtml(T.updateMessageStyle || 'Estilo de mensagem de atualização') + '</label>'
-            +       '<select class="notifier-pref-select" data-pref="update_message_style">'
-            +         '<option value="priority">' + escapeHtml(T.updateStylePriority || 'Mensagem prioritária') + '</option>'
-            +         '<option value="combined">' + escapeHtml(T.updateStyleCombined || 'Mensagens combinadas') + '</option>'
-            +         '<option value="multiple">' + escapeHtml(T.updateStyleMultiple || 'Múltiplas alterações') + '</option>'
+            +         '<i class="fas fa-edit"></i> ' + escapeHtml(T.updateMessageStyle) + '</label>'
+            +       '<select class="notifier-pref-select" data-pref="update_message_style" aria-label="' + escapeHtml(T.updateMessageStyle) + '">'
+            +         '<option value="priority">' + escapeHtml(T.updateStylePriority) + '</option>'
+            +         '<option value="combined">' + escapeHtml(T.updateStyleCombined) + '</option>'
+            +         '<option value="multiple">' + escapeHtml(T.updateStyleMultiple) + '</option>'
             +       '</select>'
             +     '</div>'
             +     '<div class="notifier-pref-sound">'
             +       '<label class="notifier-pref-sound-label">'
-            +         '<i class="fas fa-check-circle"></i> ' + escapeHtml(T.showResolved || 'Mostrar chamados resolvidos') + '</label>'
-            +       '<label class="notifier-switch">'
-            +         '<input type="checkbox" data-pref="show_resolved" checked>'
-            +         '<span class="notifier-switch-slider"></span>'
-            +       '</label>'
+            +         '<i class="fas fa-check-circle"></i> ' + escapeHtml(T.showResolved) + '</label>'
+            +       switchHtml('show_resolved', T.showResolved)
             +     '</div>'
             +     '<div class="notifier-pref-sound">'
             +       '<label class="notifier-pref-sound-label">'
-            +         '<i class="fas fa-lock"></i> ' + escapeHtml(T.showClosed || 'Mostrar chamados fechados') + '</label>'
-            +       '<label class="notifier-switch">'
-            +         '<input type="checkbox" data-pref="show_closed" checked>'
-            +         '<span class="notifier-switch-slider"></span>'
-            +       '</label>'
+            +         '<i class="fas fa-lock"></i> ' + escapeHtml(T.showClosed) + '</label>'
+            +       switchHtml('show_closed', T.showClosed)
             +     '</div>'
             +     '<div class="notifier-pref-sound">'
             +       '<label class="notifier-pref-sound-label">'
-            +         '<i class="fas fa-layer-group"></i> ' + escapeHtml(T.resolvedClosedStyle || 'Exibição de encerrados') + '</label>'
-            +       '<select class="notifier-pref-select" data-pref="resolved_closed_style">'
-            +         '<option value="separate">' + escapeHtml(T.resolvedClosedSeparate || 'Separados (Resolvidos | Fechados)') + '</option>'
-            +         '<option value="ended">' + escapeHtml(T.resolvedClosedEnded || 'Unificados (Encerrados)') + '</option>'
+            +         '<i class="fas fa-layer-group"></i> ' + escapeHtml(T.resolvedClosedStyle) + '</label>'
+            +       '<select class="notifier-pref-select" data-pref="resolved_closed_style" aria-label="' + escapeHtml(T.resolvedClosedStyle) + '">'
+            +         '<option value="separate">' + escapeHtml(T.resolvedClosedSeparate) + '</option>'
+            +         '<option value="ended">' + escapeHtml(T.resolvedClosedEnded) + '</option>'
             +       '</select>'
             +     '</div>'
             +     '<div class="notifier-modal-toast" hidden><i class="fas fa-check-circle"></i> ' + escapeHtml(T.saved) + '</div>'
             +   '</div>'
+            +   '<div class="notifier-modal-error" role="alert" hidden></div>'
             +   '<div class="notifier-modal-footer">'
             +     '<button type="button" class="notifier-btn notifier-btn-secondary" data-action="cancel">' + escapeHtml(T.cancel) + '</button>'
-            +     '<button type="button" class="notifier-btn notifier-btn-primary" data-action="save">' + escapeHtml(T.save) + '</button>'
+            +     '<button type="button" class="notifier-btn notifier-btn-primary" data-action="save" disabled>' + escapeHtml(T.save) + '</button>'
             +   '</div>'
             + '</div>';
 
         return overlay;
     }
 
-    function ensurePreferencesModal() {
-        var existing = document.querySelector('.notifier-modal-overlay');
-        if (existing) return existing;
-        var overlay = buildPreferencesModal();
-        document.body.appendChild(overlay);
-        wirePreferencesModal(overlay);
-        return overlay;
-    }
-
     function wirePreferencesModal(overlay) {
-        var modal = overlay.querySelector('.notifier-modal');
-
         overlay.addEventListener('click', function(e) {
+            // Keeps the bell panel open: its outside-click handler is on document.
+            e.stopPropagation();
             if (e.target === overlay) {
                 closePreferences(overlay);
             }
         });
-        modal.addEventListener('click', function(e) { e.stopPropagation(); });
 
         overlay.querySelector('.notifier-modal-close').addEventListener('click', function() {
             closePreferences(overlay);
@@ -715,118 +699,106 @@
         overlay.querySelector('[data-action="save"]').addEventListener('click', function() {
             savePreferences(overlay);
         });
+        overlay.querySelector('input[data-pref="sound_enabled"]').addEventListener('change', function() {
+            syncSoundOptions(overlay);
+        });
 
-        document.addEventListener('keydown', function(e) {
-            if (e.key === 'Escape' && !overlay.hidden) {
+        overlay.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape') {
                 closePreferences(overlay);
             }
         });
     }
 
-    function loadSoundPref() {
-        fetchJson(BASE_URL + '/ajax/preferences.php')
-            .then(function(resp) {
-                var prefs = (resp && resp.preferences) || {};
-                state.soundEnabled = prefs['sound_enabled'] === undefined ? true : !!+prefs['sound_enabled'];
-
-                // Update sound_ended label dynamically based on resolved_closed_style
-                var endedLabel = overlay.querySelector('.notifier-sound-ended-label');
-                if (endedLabel) {
-                    var rcs = prefs['resolved_closed_style'];
-                    var isEnded = (rcs && rcs !== '0') ? rcs === 'ended' : state.resolvedClosedStyle === 'ended';
-                    endedLabel.textContent = isEnded ? (T.tabEnded || 'Encerrados') : (T.tabResolved || 'Resolvidos') + ' / ' + (T.tabClosed || 'Fechados');
-                }
-            })
-            .catch(function() {});
+    function syncSoundOptions(overlay) {
+        var enabled = overlay.querySelector('input[data-pref="sound_enabled"]').checked;
+        overlay.querySelector('#notifier-sound-subtoggle').style.display = enabled ? '' : 'none';
     }
 
+    function showPreferencesError(overlay, message) {
+        var error = overlay.querySelector('.notifier-modal-error');
+        error.textContent = message;
+        error.hidden = false;
+    }
+
+    // Built on every opening: which options it offers depends on the current state.
     function openPreferences() {
-        var overlay = ensurePreferencesModal();
-        overlay.hidden = false;
+        if (document.querySelector('.notifier-modal-overlay')) return;
+        var overlay = buildPreferencesModal();
+        document.body.appendChild(overlay);
+        wirePreferencesModal(overlay);
+        overlay.querySelector('.notifier-modal').focus();
+
         fetchJson(BASE_URL + '/ajax/preferences.php')
             .then(function(resp) {
-                var prefs = (resp && resp.preferences) || {};
-                // Fields that default to OFF (0) when not set
-                var defaultOff = { 'notify_others': true, 'sound_ended': true }; // sound_ended defaults to OFF
+                var prefs = resp.preferences;
                 overlay.querySelectorAll('input[data-pref]').forEach(function(input) {
-                    var key = input.dataset.pref;
-                    if (prefs[key] === undefined) {
-                        input.checked = !defaultOff[key];
-                    } else {
-                        input.checked = !!+prefs[key];
-                    }
+                    input.checked = !!+prefs[input.dataset.pref];
                 });
-                // Load string prefs - must use string value not numeric
-                var selectDefaults = { 'update_message_style': 'priority', 'resolved_closed_style': 'separate' };
                 overlay.querySelectorAll('select[data-pref]').forEach(function(select) {
-                    var key = select.dataset.pref;
-                    var raw = prefs[key];
-                    // If server returned numeric 0, use default instead
-                    var val = (raw !== undefined && raw !== '0' && raw !== 0) ? String(raw) : selectDefaults[key];
-                    select.value = val || selectDefaults[key] || '';
+                    select.value = prefs[select.dataset.pref];
+                    // Unknown stored value: fall back to the first option, the default.
+                    if (select.selectedIndex < 0) select.selectedIndex = 0;
                 });
-                state.soundEnabled = prefs['sound_enabled'] === undefined ? true : !!+prefs['sound_enabled'];
+                syncSoundOptions(overlay);
+                overlay.loadedPrefs = prefs;
+                overlay.querySelector('[data-action="save"]').disabled = false;
             })
-            .catch(function() { /* keep defaults */ });
+            .catch(function(err) {
+                if (window.console) console.error('[notifier] load preferences failed:', err);
+                showPreferencesError(overlay, T.loadFailed);
+            });
     }
 
     function closePreferences(overlay) {
-        overlay.hidden = true;
-        var toast = overlay.querySelector('.notifier-modal-toast');
-        if (toast) toast.hidden = true;
+        if (!overlay.isConnected) return;
+        overlay.remove();
+        var settings = document.querySelector('.notifier-bell-settings');
+        if (settings) settings.focus();
     }
 
     function savePreferences(overlay) {
-        var params = new URLSearchParams();
-        params.append('save', '1');
+        // Start from the loaded values: the server resets every missing key,
+        // and the modal hides options that do not apply to this user.
+        var params = new URLSearchParams(overlay.loadedPrefs);
+        params.set('save', '1');
         overlay.querySelectorAll('input[data-pref]').forEach(function(input) {
-            params.append(input.dataset.pref, input.checked ? '1' : '0');
+            params.set(input.dataset.pref, input.checked ? '1' : '0');
         });
         overlay.querySelectorAll('select[data-pref]').forEach(function(select) {
-            params.append(select.dataset.pref, select.value);
+            params.set(select.dataset.pref, select.value);
         });
 
         // If user just enabled resolved/closed tabs, mark existing notifications as read
         // so they start fresh without being flooded by history
-        var showResolved = overlay.querySelector('input[data-pref="show_resolved"]');
-        var showClosed = overlay.querySelector('input[data-pref="show_closed"]');
-        if (showResolved && showResolved.checked && !state.showResolved) {
-            fetchJson(BASE_URL + '/ajax/markresolved.php').catch(function() {});
-        }
-        if (showClosed && showClosed.checked && !state.showClosed) {
-            fetchJson(BASE_URL + '/ajax/markclosed.php').catch(function() {});
-        }
+        var markEndpoints = [];
+        if (params.get('show_resolved') === '1' && !state.showResolved) markEndpoints.push('markresolved');
+        if (params.get('show_closed') === '1' && !state.showClosed) markEndpoints.push('markclosed');
+
         var saveBtn = overlay.querySelector('[data-action="save"]');
         saveBtn.disabled = true;
-
-        // Toggle visibility of sound sub-options when main sound toggle changes
-        var soundMainToggle = overlay.querySelector('input[data-pref="sound_enabled"]');
-        var soundSubtoggle = overlay.querySelector('#notifier-sound-subtoggle');
-        if (soundMainToggle && soundSubtoggle) {
-            soundSubtoggle.style.display = soundMainToggle.checked ? '' : 'none';
-            soundMainToggle.addEventListener('change', function() {
-                soundSubtoggle.style.display = this.checked ? '' : 'none';
-            });
-        }
+        overlay.querySelector('.notifier-modal-error').hidden = true;
 
         // Mint a fresh token: preferences.php rejects without it.
         fetchJson(BASE_URL + '/ajax/csrftoken.php')
             .then(function(r) {
-                params.append('_glpi_csrf_token', r && r.token ? r.token : '');
+                params.set('_glpi_csrf_token', r && r.token ? r.token : '');
                 return fetchJson(BASE_URL + '/ajax/preferences.php?' + params.toString());
             })
-            .then(function() {
-                var toast = overlay.querySelector('.notifier-modal-toast');
-                if (toast) {
-                    toast.hidden = false;
-                    setTimeout(function() { toast.hidden = true; }, 1800);
-                }
+            .then(function(resp) {
+                if (!resp.success) throw new Error('not saved');
+                overlay.querySelector('.notifier-modal-toast').hidden = false;
                 setTimeout(function() { closePreferences(overlay); }, 900);
+                Promise.all(markEndpoints.map(function(name) {
+                    return fetchJson(BASE_URL + '/ajax/' + name + '.php').catch(function() {});
+                })).then(refresh);
             })
             .catch(function(err) {
                 if (window.console) console.error('[notifier] save preferences failed:', err);
-            })
-            .then(function() { saveBtn.disabled = false; });
+                showPreferencesError(overlay, T.saveFailed);
+                saveBtn.disabled = false;
+                saveBtn.focus(); // disabling it dropped the focus
+            });
     }
 
     // ---------------------------------------------------------------- events
@@ -896,13 +868,14 @@
         document.addEventListener('click', function(e) {
             if (panel.hidden) return;
             if (wrap.contains(e.target)) return;
-            var overlay = document.querySelector('.notifier-modal-overlay');
-            if (overlay && !overlay.hidden && overlay.contains(e.target)) return;
             panel.hidden = true;
             btn.setAttribute('aria-expanded', 'false');
         });
 
         list.addEventListener('click', function(e) {
+            // Let the browser open the link in a new tab or window.
+            if ((e.ctrlKey || e.metaKey || e.shiftKey) && e.target.closest('a')) return;
+
             var subLi = e.target.closest('.notifier-bell-sub-item');
             if (subLi) {
                 e.stopPropagation();
@@ -912,8 +885,7 @@
                 var subToggle = e.target.closest('.notifier-bell-item-toggle');
                 if (subToggle) {
                     e.preventDefault();
-                    var subOp = subToggle.dataset.action === 'unread' ? fireMarkUnread : fireMarkRead;
-                    subOp(subId).then(refresh);
+                    fireMarkRead(subId).then(refresh);
                     return;
                 }
 
@@ -948,39 +920,19 @@
             if (toggleBtn) {
                 e.preventDefault();
                 e.stopPropagation();
-                var grpEvents = eventsForKey(key);
-                if (!grpEvents.length) return;
-
-                var ops;
-                if (toggleBtn.dataset.action === 'group-read') {
-                    ops = grpEvents
-                        .filter(function(ev) { return !ev.is_read; })
-                        .map(function(ev) { return fireMarkRead(ev.id); });
-                } else {
-                    ops = grpEvents
-                        .filter(function(ev) { return ev.is_read; })
-                        .map(function(ev) { return fireMarkUnread(ev.id); });
-                }
-                Promise.all(ops).then(refresh);
+                fireMarkGroupRead(key).then(refresh);
                 return;
             }
 
-            // Body click → navigate. Open-redirect guard: the `url` column
-            // is a VARCHAR(500) with no DB constraint, refuse off-origin
-            // even though getFormURLWithID() should never produce one.
+            // Body click → navigate
             var url = groupLi.dataset.url;
-            var unreadIds = eventsForKey(key)
-                .filter(function(ev) { return !ev.is_read; })
-                .map(function(ev) { return ev.id; });
-            var markPromises = unreadIds.map(function(id) { return fireMarkRead(id); });
-
             if (url && isSameOrigin(url)) {
                 e.preventDefault();
-                Promise.all(markPromises).then(function() {
+                fireMarkGroupRead(key).then(function() {
                     window.location.href = url;
                 });
             } else {
-                Promise.all(markPromises).then(refresh);
+                fireMarkGroupRead(key).then(refresh);
             }
         });
 
@@ -988,56 +940,46 @@
             e.preventDefault();
             e.stopPropagation();
 
-            // If on 'all' tab, mark everything. Otherwise mark only items
-            // visible in the current tab (by category).
-            if (state.tab === 'all') {
-                fetchJson(BASE_URL + '/ajax/markallread.php')
-                    .then(refresh)
-                    .catch(function(err) {
-                        if (window.console) console.error('[notifier] mark all as read failed:', err);
-                    });
-            } else {
-                // Get IDs of unread items in the current tab
-                var tabItems = state.items.filter(function(item) {
-                    return !item.is_read && item.category === state.tab;
+            fetchJson(BASE_URL + '/ajax/markallread.php?tab=' + encodeURIComponent(state.tab))
+                .then(refresh)
+                .catch(function(err) {
+                    if (window.console) console.error('[notifier] mark all as read failed:', err);
                 });
-
-                if (!tabItems.length) { return; }
-
-                // Mark each one individually
-                var promises = tabItems.map(function(item) {
-                    if (item.id < 0) {
-                        return fetchJson(BASE_URL + '/ajax/markreadreactive.php?tickets_id=' + (-item.id))
-                            .catch(function() {});
-                    }
-                    return fetchJson(BASE_URL + '/ajax/markread.php?id=' + item.id)
-                        .catch(function() {});
-                });
-
-                Promise.all(promises).then(refresh).catch(function(err) {
-                    if (window.console) console.error('[notifier] mark tab as read failed:', err);
-                });
-            }
         });
     }
 
     // ---------------------------------------------------------------- polling
 
+    // Counters of the last poll, kept in localStorage so that page loads and
+    // other tabs compare with the same ones. In-memory copy if it is blocked.
+    function swapCounts(key, counts) {
+        var previous = lastUnreadByTab;
+        lastUnreadByTab = counts;
+        try {
+            previous = JSON.parse(localStorage.getItem(key)) || previous;
+            localStorage.setItem(key, JSON.stringify(counts));
+        } catch (e) { /* ignore */ }
+        return previous;
+    }
+
     function refresh() {
-        if (pollInFlight) return;
         // Background tabs do not need live updates; the visibilitychange
         // handler refreshes as soon as the tab is shown again.
         if (document.hidden) return;
+        if (pollInFlight) {
+            // The running poll may predate the change that asked for this one.
+            refreshQueued = true;
+            return;
+        }
         pollInFlight = true;
         fetchJson(BASE_URL + '/ajax/list.php').then(function(data) {
             state.items        = (data && data.items) || [];
-            state.unread       = (data && data.unread) || 0;
-            state.unreadGroups = (data && data.unread_groups) || 0;
             state.unreadByTab       = (data && data.unread_by_tab) || { new: 0, mine: 0, team: 0, other: 0, resolved: 0, closed: 0, ended: 0 };
             state.canSeeOthers      = !!(data && data.can_see_others);
             state.showResolved      = data && data.show_resolved !== undefined ? !!data.show_resolved : true;
             state.showClosed        = data && data.show_closed !== undefined ? !!data.show_closed : true;
             state.resolvedClosedStyle = (data && data.resolved_closed_style) || 'separate';
+            state.soundEnabled      = data && data.sound_enabled !== undefined ? !!data.sound_enabled : true;
             state.soundByTab = {
                 new:   data && data.sound_new   !== undefined ? !!data.sound_new   : true,
                 mine:  data && data.sound_mine  !== undefined ? !!data.sound_mine  : true,
@@ -1053,70 +995,58 @@
             if (!state.showClosed) {
                 state.unreadByTab.closed = 0;
             }
-            if (!state.canSeeOthers) {
-                state.unreadByTab.other = 0;
-            }
             // ended tab badge = resolved + closed
             state.unreadByTab.ended = (state.unreadByTab.resolved || 0) + (state.unreadByTab.closed || 0);
             // Recalculate total
-            state.unread = state.unreadByTab.new + state.unreadByTab.mine +
-                           state.unreadByTab.team + state.unreadByTab.other +
-                           state.unreadByTab.resolved + state.unreadByTab.closed;
-            state.unreadGroups = state.unread;
+            state.unreadGroups = state.unreadByTab.new + state.unreadByTab.mine +
+                                 state.unreadByTab.team + state.unreadByTab.other +
+                                 state.unreadByTab.ended;
 
-            // Play sound when new notifications arrive — check per-tab sound preferences
-            if (lastUnreadGroups !== null && state.soundEnabled !== false) {
-                var prevByTab = lastUnreadByTab || {};
-                var shouldPlay = false;
-                ['new', 'mine', 'team'].forEach(function(tab) {
-                    if ((state.unreadByTab[tab] || 0) > (prevByTab[tab] || 0) && state.soundByTab[tab]) {
-                        shouldPlay = true;
-                    }
+            // Play sound when new notifications arrive — check per-tab sound preferences.
+            // No previous counters = first load ever for this user: stay silent.
+            var previous = swapCounts(LS_COUNTS_KEY + (data && data.counts_scope), state.unreadByTab);
+            if (previous && state.soundEnabled) {
+                var shouldPlay = ['new', 'mine', 'team', 'other', 'ended'].some(function(tab) {
+                    return state.soundByTab[tab] && state.unreadByTab[tab] > (previous[tab] || 0);
                 });
-                if ((state.unreadByTab.other || 0) > (prevByTab.other || 0) && state.soundByTab.other && state.canSeeOthers) {
-                    shouldPlay = true;
-                }
-                var endedNow = (state.unreadByTab.resolved || 0) + (state.unreadByTab.closed || 0);
-                var endedPrev = (prevByTab.resolved || 0) + (prevByTab.closed || 0);
-                if (endedNow > endedPrev && state.soundByTab.ended) {
-                    shouldPlay = true;
-                }
                 if (shouldPlay) { playNotificationSound(); }
             }
-            lastUnreadGroups = state.unreadGroups;
-            lastUnreadByTab  = Object.assign({}, state.unreadByTab);
 
             render();
         }).catch(function(err) {
             // Session expired or access revoked: polling would only keep
-            // hitting the server with failing requests until a reload.
+            // hitting the server with failing requests.
             if (err && (err.status === 401 || err.status === 403)) {
                 stopPolling();
             }
             /* otherwise leave previous state intact */
         }).then(function() {
             pollInFlight = false;
+            if (refreshQueued) {
+                refreshQueued = false;
+                refresh();
+            }
         });
     }
 
     function onVisibilityChange() {
-        if (!document.hidden && pollTimer) {
-            refresh();
-        }
+        if (document.hidden) return;
+        if (pollTimer) refresh();
+        else           startPolling(); // stopped by a 401/403: try again
     }
 
     function startPolling() {
         if (pollTimer) return;
         refresh();
-        pollTimer = setInterval(refresh, POLL_INTERVAL_MS);
+        // A tick during a slow poll is skipped, not queued: never pile up load.
+        pollTimer = setInterval(function() { if (!pollInFlight) refresh(); }, POLL_INTERVAL_MS);
         document.addEventListener('visibilitychange', onVisibilityChange);
     }
 
+    // The visibilitychange listener stays, so coming back to the tab retries.
     function stopPolling() {
-        if (!pollTimer) return;
         clearInterval(pollTimer);
         pollTimer = null;
-        document.removeEventListener('visibilitychange', onVisibilityChange);
     }
 
     // ---------------------------------------------------------------- boot
@@ -1126,33 +1056,20 @@
     // from the GLPI list instead of clicking through the bell dropdown.
     function markCurrentTicketRead() {
         var match = window.location.href.match(/ticket\.form\.php.*[?&]id=(\d+)/i);
-        if (!match) { return; }
+        if (!match) { return Promise.resolve(); }
         var ticketId = parseInt(match[1], 10);
-        if (!ticketId) { return; }
+        if (!ticketId) { return Promise.resolve(); }
 
         // Mark all stored notifications for this ticket immediately (covers all categories)
         // This runs right away without waiting for state.items to be populated
-        fetchJson(BASE_URL + '/ajax/markread.php?ticket_id=' + ticketId)
+        var stored = fetchJson(BASE_URL + '/ajax/markread.php?ticket_id=' + ticketId)
             .catch(function() {});
 
         // Also try reactive mark (covers unassigned tickets)
-        fetchJson(BASE_URL + '/ajax/markreadreactive.php?tickets_id=' + ticketId)
+        var reactive = fetchJson(BASE_URL + '/ajax/markreadreactive.php?tickets_id=' + ticketId)
             .catch(function() {});
 
-        // Additionally update local state if poll has already run
-        var attempts = 0;
-        function tryMark() {
-            attempts++;
-            state.items.forEach(function(item) {
-                if (item.itemtype === 'Ticket' && parseInt(item.items_id, 10) === ticketId && !item.is_read) {
-                    item.is_read = true; // optimistic local update
-                }
-            });
-        }
-
-        // Try immediately and after first poll
-        setTimeout(tryMark, 1500);
-        setTimeout(tryMark, 5000);
+        return Promise.all([stored, reactive]);
     }
 
     function mountAndStart() {
@@ -1186,9 +1103,8 @@
             document.removeEventListener('click', unlockAudio);
         }, { once: true });
 
-        loadSoundPref();
-        markCurrentTicketRead();
-        startPolling();
+        // Poll afterwards, or the ticket just opened could ring and show as unread.
+        markCurrentTicketRead().then(startPolling);
     }
 
     function boot() {

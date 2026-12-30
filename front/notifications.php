@@ -7,7 +7,7 @@ if (!defined('GLPI_ROOT')) {
 Session::checkLoginUser();
 
 Html::header(
-    __('Notificações', 'notifier'),
+    __('Notifications', 'notifier'),
     $_SERVER['PHP_SELF'],
     'helpdesk',
     'notifier',
@@ -19,6 +19,10 @@ $can_see_others = GlpiPlugin\Notifier\Notification::canSeeOthers($users_id);
 $prefs          = GlpiPlugin\Notifier\Notification::getPreferences($users_id);
 $show_resolved  = (bool)($prefs['show_resolved'] ?? 1);
 $show_closed    = (bool)($prefs['show_closed'] ?? 1);
+$priority_names = [];
+for ($i = 1; $i <= 6; $i++) {
+    $priority_names[$i] = CommonITILObject::getPriorityName($i);
+}
 
 // URLs defined in JS via CFG_GLPI to avoid Plugin::getWebDir issues
 ?>
@@ -27,52 +31,51 @@ $show_closed    = (bool)($prefs['show_closed'] ?? 1);
 
   <div class="notifier-page-header d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
     <div class="d-flex align-items-center gap-2">
-      <a href="javascript:history.back()" class="btn btn-sm btn-outline-secondary me-1" title="Voltar">
+      <a href="javascript:history.back()" class="btn btn-sm btn-outline-secondary me-1" title="<?= htmlspecialchars(__('Back')) ?>">
         <i class="ti ti-arrow-left"></i>
       </a>
       <i class="ti ti-bell fs-4"></i>
-      <h1 class="h4 mb-0"><?= __('Notificações', 'notifier') ?></h1>
+      <h1 class="h4 mb-0"><?= __('Notifications', 'notifier') ?></h1>
       <span class="notifier-page-unread-badge badge bg-danger" style="display:none;"></span>
     </div>
     <div class="d-flex gap-2 align-items-center flex-wrap">
       <label class="d-flex align-items-center gap-1 small text-muted" style="cursor:pointer;">
         <input type="checkbox" id="notifier-show-read" class="form-check-input m-0">
-        <?= __('Mostrar lidas', 'notifier') ?>
+        <?= __('Show read', 'notifier') ?>
       </label>
       <button class="btn btn-sm btn-outline-secondary" id="notifier-mark-all-read">
-        <i class="ti ti-checks me-1"></i><?= __('Marcar tudo como lido', 'notifier') ?>
+        <i class="ti ti-checks me-1"></i><?= __('Mark all as read', 'notifier') ?>
       </button>
       <select class="form-select form-select-sm w-auto" id="notifier-filter-type">
-        <option value=""><?= __('Todos os status', 'notifier') ?></option>
-        <option value="1"><?= __('Novo', 'notifier') ?></option>
-        <option value="2"><?= __('Em andamento', 'notifier') ?></option>
-        <option value="3"><?= __('Planejado', 'notifier') ?></option>
-        <option value="4"><?= __('Pendente', 'notifier') ?></option>
-        <option value="5"><?= __('Resolvido', 'notifier') ?></option>
-        <option value="6"><?= __('Fechado', 'notifier') ?></option>
+        <option value=""><?= __('All statuses', 'notifier') ?></option>
+        <?php foreach (Ticket::getAllStatusArray() as $status => $label): ?>
+        <option value="<?= (int)$status ?>"><?= htmlspecialchars($label) ?></option>
+        <?php endforeach; ?>
       </select>
       <select class="form-select form-select-sm w-auto" id="notifier-filter-period">
-        <option value=""><?= __('Todos os períodos', 'notifier') ?></option>
-        <option value="today"><?= __('Hoje', 'notifier') ?></option>
-        <option value="week"><?= __('Últimos 7 dias', 'notifier') ?></option>
-        <option value="month"><?= __('Últimos 30 dias', 'notifier') ?></option>
+        <option value=""><?= __('All periods', 'notifier') ?></option>
+        <option value="today"><?= __('Today', 'notifier') ?></option>
+        <option value="week"><?= __('Last 7 days', 'notifier') ?></option>
+        <option value="month"><?= __('Last 30 days', 'notifier') ?></option>
       </select>
     </div>
   </div>
 
+  <div class="alert alert-danger" id="notifier-page-error" role="alert" style="display:none;"></div>
+
   <div class="notifier-page-tabs d-flex gap-2 flex-wrap mb-3" id="notifier-tabs">
-    <button class="btn btn-sm btn-outline-info active" data-tab="all"><?= __('Todos', 'notifier') ?> <span class="badge ms-1 notifier-tab-badge" data-tab="all">0</span></button>
-    <button class="btn btn-sm btn-outline-secondary" data-tab="new"><?= __('Novos', 'notifier') ?> <span class="badge ms-1 notifier-tab-badge" data-tab="new">0</span></button>
-    <button class="btn btn-sm btn-outline-secondary" data-tab="mine"><?= __('Meus', 'notifier') ?> <span class="badge ms-1 notifier-tab-badge" data-tab="mine">0</span></button>
-    <button class="btn btn-sm btn-outline-secondary" data-tab="team"><?= __('Equipe', 'notifier') ?> <span class="badge ms-1 notifier-tab-badge" data-tab="team">0</span></button>
+    <button class="btn btn-sm btn-outline-info active" data-tab="all"><?= __('All', 'notifier') ?> <span class="badge ms-1 notifier-tab-badge" data-tab="all">0</span></button>
+    <button class="btn btn-sm btn-outline-secondary" data-tab="new"><?= __('New', 'notifier') ?> <span class="badge ms-1 notifier-tab-badge" data-tab="new">0</span></button>
+    <button class="btn btn-sm btn-outline-secondary" data-tab="mine"><?= __('Mine', 'notifier') ?> <span class="badge ms-1 notifier-tab-badge" data-tab="mine">0</span></button>
+    <button class="btn btn-sm btn-outline-secondary" data-tab="team"><?= __('Team', 'notifier') ?> <span class="badge ms-1 notifier-tab-badge" data-tab="team">0</span></button>
     <?php if ($can_see_others): ?>
-    <button class="btn btn-sm btn-outline-secondary" data-tab="other"><?= __('Demais', 'notifier') ?> <span class="badge ms-1 notifier-tab-badge" data-tab="other">0</span></button>
+    <button class="btn btn-sm btn-outline-secondary" data-tab="other"><?= __('Others', 'notifier') ?> <span class="badge ms-1 notifier-tab-badge" data-tab="other">0</span></button>
     <?php endif; ?>
     <?php if ($show_resolved): ?>
-    <button class="btn btn-sm btn-outline-secondary" data-tab="resolved"><?= __('Resolvidos', 'notifier') ?> <span class="badge ms-1 notifier-tab-badge" data-tab="resolved">0</span></button>
+    <button class="btn btn-sm btn-outline-secondary" data-tab="resolved"><?= __('Resolved', 'notifier') ?> <span class="badge ms-1 notifier-tab-badge" data-tab="resolved">0</span></button>
     <?php endif; ?>
     <?php if ($show_closed): ?>
-    <button class="btn btn-sm btn-outline-secondary" data-tab="closed"><?= __('Fechados', 'notifier') ?> <span class="badge ms-1 notifier-tab-badge" data-tab="closed">0</span></button>
+    <button class="btn btn-sm btn-outline-secondary" data-tab="closed"><?= __('Closed', 'notifier') ?> <span class="badge ms-1 notifier-tab-badge" data-tab="closed">0</span></button>
     <?php endif; ?>
   </div>
 
@@ -81,24 +84,24 @@ $show_closed    = (bool)($prefs['show_closed'] ?? 1);
       <table class="table table-hover mb-0" id="notifier-table">
         <thead class="table-light">
           <tr>
-            <th><?= __('Chamado', 'notifier') ?></th>
+            <th><?= _n('Ticket', 'Tickets', 1) ?></th>
             <th style="width:70px;"><?= __('N°', 'notifier') ?></th>
-            <th style="width:100px;"><?= __('Data / Hora', 'notifier') ?></th>
-            <th style="width:90px;"><?= __('Status', 'notifier') ?></th>
-            <th style="width:80px;"><?= __('Prioridade', 'notifier') ?></th>
-            <th style="width:120px;"><?= __('Entidade', 'notifier') ?></th>
-            <th style="width:110px;"><?= __('Requerente', 'notifier') ?></th>
-            <th style="width:120px;"><?= __('Tipo', 'notifier') ?></th>
-            <th style="width:100px;"><?= __('Usuário', 'notifier') ?></th>
-            <th style="width:110px;"><?= __('Evento', 'notifier') ?></th>
-            <th><?= __('Detalhe', 'notifier') ?></th>
-            <th style="width:90px;"><?= __('Ações', 'notifier') ?></th>
+            <th style="width:100px;"><?= __('Date / Time', 'notifier') ?></th>
+            <th style="width:90px;"><?= __('Status') ?></th>
+            <th style="width:80px;"><?= __('Priority') ?></th>
+            <th style="width:120px;"><?= _n('Entity', 'Entities', 1) ?></th>
+            <th style="width:110px;"><?= _n('Requester', 'Requesters', 1) ?></th>
+            <th style="width:120px;"><?= __('Type', 'notifier') ?></th>
+            <th style="width:100px;"><?= __('User', 'notifier') ?></th>
+            <th style="width:110px;"><?= __('Event', 'notifier') ?></th>
+            <th><?= __('Details', 'notifier') ?></th>
+            <th style="width:90px;"><?= __('Actions', 'notifier') ?></th>
           </tr>
         </thead>
         <tbody id="notifier-tbody">
           <tr><td colspan="12" class="text-center text-muted py-4">
             <div class="spinner-border spinner-border-sm me-2"></div>
-            <?= __('Carregando...', 'notifier') ?>
+            <?= __('Loading...') ?>
           </td></tr>
         </tbody>
       </table>
@@ -152,16 +155,16 @@ $show_closed    = (bool)($prefs['show_closed'] ?? 1);
     var state = { tab: 'all', type: '', period: '', show_read: 0, page: 1, per_page: 10 };
 
     var eventLabels = {
-        'created':           <?= json_encode(__('Novo chamado', 'notifier')) ?>,
-        'assigned':          <?= json_encode(__('Atribuído a mim', 'notifier')) ?>,
-        'commented':         <?= json_encode(__('Novo acompanhamento', 'notifier')) ?>,
-        'task_added':        <?= json_encode(__('Nova tarefa', 'notifier')) ?>,
-        'status_changed':    <?= json_encode(__('Status alterado', 'notifier')) ?>,
-        'solution':          <?= json_encode(__('Solução proposta', 'notifier')) ?>,
-        'solution_refused':  <?= json_encode(__('Solução recusada', 'notifier')) ?>,
-        'validation_asked':  <?= json_encode(__('Validação solicitada', 'notifier')) ?>,
-        'validation_done':   <?= json_encode(__('Validação aprovada', 'notifier')) ?>,
-        'updated':           <?= json_encode(__('Atualizado', 'notifier')) ?>,
+        'created':           <?= json_encode(__('New ticket', 'notifier'), JSON_HEX_TAG) ?>,
+        'assigned':          <?= json_encode(__('Assignment', 'notifier'), JSON_HEX_TAG) ?>,
+        'commented':         <?= json_encode(__('New followup', 'notifier'), JSON_HEX_TAG) ?>,
+        'task_added':        <?= json_encode(__('New task', 'notifier'), JSON_HEX_TAG) ?>,
+        'status_changed':    <?= json_encode(__('Status changed', 'notifier'), JSON_HEX_TAG) ?>,
+        'solution':          <?= json_encode(__('Solution proposed', 'notifier'), JSON_HEX_TAG) ?>,
+        'solution_refused':  <?= json_encode(__('Solution refused', 'notifier'), JSON_HEX_TAG) ?>,
+        'validation_asked':  <?= json_encode(__('Validation requested', 'notifier'), JSON_HEX_TAG) ?>,
+        'validation_done':   <?= json_encode(__('Validation answered', 'notifier'), JSON_HEX_TAG) ?>,
+        'updated':           <?= json_encode(__('Updated', 'notifier'), JSON_HEX_TAG) ?>,
     };
 
     var borderColors = {
@@ -171,7 +174,29 @@ $show_closed    = (bool)($prefs['show_closed'] ?? 1);
         'validation_done':'#639922','updated':'#888780'
     };
 
+    // Only GETs carry X-Requested-With: with it, GLPI expects the CSRF token of a
+    // POST in a header instead of the body.
+    function request(url, options) {
+        return fetch(url, options || {
+            credentials: 'same-origin',
+            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        }).then(function(r) {
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            return r.json(); // an expired session may answer with the login page: rejects too
+        });
+    }
+
+    function showError(e) {
+        console.error(e);
+        var box = document.getElementById('notifier-page-error');
+        box.textContent = <?= json_encode(__('The request failed. Reload the page: your session may have expired.', 'notifier'), JSON_HEX_TAG) ?>;
+        box.style.display = '';
+    }
+
+    var loadSeq = 0;
+
     function load() {
+        var seq = ++loadSeq;
         var params = new URLSearchParams({
             tab:       state.tab,
             type:      state.type,
@@ -180,10 +205,17 @@ $show_closed    = (bool)($prefs['show_closed'] ?? 1);
             page:      state.page,
             per_page:  state.per_page,
         });
-        fetch(ajaxUrl + '?' + params, { credentials: 'same-origin' })
-            .then(function(r) { return r.json(); })
-            .then(render)
-            .catch(function(e) { console.error(e); });
+        request(ajaxUrl + '?' + params)
+            .then(function(data) {
+                if (seq !== loadSeq) return; // a newer request is on its way
+                document.getElementById('notifier-page-error').style.display = 'none';
+                render(data);
+            })
+            .catch(function(e) {
+                if (seq !== loadSeq) return;
+                if (!window._lastRenderData) document.getElementById('notifier-tbody').innerHTML = '';
+                showError(e);
+            });
     }
 
     var updateStyle = 'priority';
@@ -213,7 +245,7 @@ $show_closed    = (bool)($prefs['show_closed'] ?? 1);
         var total = byTab['all'] || 0;
         var badge = document.querySelector('.notifier-page-unread-badge');
         if (badge) {
-            badge.textContent = total + ' ' + <?= json_encode(__('não lidas', 'notifier')) ?>;
+            badge.textContent = total + ' ' + <?= json_encode(__('unread', 'notifier'), JSON_HEX_TAG) ?>;
             badge.style.display = total > 0 ? '' : 'none';
         }
     }
@@ -239,7 +271,7 @@ $show_closed    = (bool)($prefs['show_closed'] ?? 1);
         var tbody = document.getElementById('notifier-tbody');
         if (!items || items.length === 0) {
             tbody.innerHTML = '<tr><td colspan="12" class="text-center text-muted py-4">'
-                + <?= json_encode(__('Sem notificações', 'notifier')) ?> + '</td></tr>';
+                + esc(<?= json_encode(__('No notifications', 'notifier'), JSON_HEX_TAG) ?>) + '</td></tr>';
             return;
         }
         var html = '';
@@ -263,8 +295,7 @@ $show_closed    = (bool)($prefs['show_closed'] ?? 1);
 
     function buildRow(item, count, isSub) {
         var dt           = formatDate(item.date_creation);
-        // An answered approval can be accepted or refused: only the message tells which.
-        var label        = item.event === 'validation_done' ? item.message : (eventLabels[item.event] || item.event);
+        var label        = eventLabels[item.event] || item.event;
         var cls          = 'notifier-page-event-' + (item.event || 'updated');
         var actorDisplay = item.actor_name || '';
         var borderColor  = borderColors[item.event] || '#378ADD';
@@ -273,18 +304,18 @@ $show_closed    = (bool)($prefs['show_closed'] ?? 1);
                          + (isSub ? ' notifier-sub-row' : '');
         var eyeIcon  = item.is_read ? 'ti-eye-off' : 'ti-eye';
         var eyeTitle = item.is_read
-            ? <?= json_encode(__('Marcar como não lido', 'notifier')) ?>
-            : <?= json_encode(__('Marcar como lido', 'notifier')) ?>;
+            ? <?= json_encode(__('Mark as unread', 'notifier'), JSON_HEX_TAG) ?>
+            : <?= json_encode(__('Mark as read', 'notifier'), JSON_HEX_TAG) ?>;
 
         var statusBadge = buildStatusBadge(item.ticket_status);
         var prioBadge   = buildPrioBadge(item.priority);
 
         var expandBtn = '';
-        if (count > 1) {
+        if (item.sub_events && item.sub_events.length > 0) {
             var expanded = expandedGroups[item.itemtype + ':' + item.items_id];
             expandBtn = '<button class="btn btn-sm btn-outline-secondary notifier-expand-group ms-1" '
                 + 'data-key="' + item.itemtype + ':' + item.items_id + '" '
-                + 'title="' + (expanded ? 'Recolher' : 'Expandir') + '" style="padding:2px 6px;">'
+                + 'title="' + esc(expanded ? <?= json_encode(__('Collapse', 'notifier'), JSON_HEX_TAG) ?> : <?= json_encode(__('Expand', 'notifier'), JSON_HEX_TAG) ?>) + '" style="padding:2px 6px;">'
                 + '<i class="ti ' + (expanded ? 'ti-chevron-up' : 'ti-chevron-down') + '" style="font-size:12px;"></i>'
                 + '</button>';
         }
@@ -293,10 +324,10 @@ $show_closed    = (bool)($prefs['show_closed'] ?? 1);
         if (!isSub && item.category === 'new' && item.itemtype === 'Ticket') {
             assignBtn = '<button class="btn btn-sm btn-outline-success notifier-assign-me" '
                 + 'data-items-id="' + item.items_id + '" data-itemtype="' + item.itemtype + '" '
-                + 'title="Assumir chamado"><i class="ti ti-user-plus"></i></button>';
+                + 'title="' + esc(<?= json_encode(__('Take ticket', 'notifier'), JSON_HEX_TAG) ?>) + '"><i class="ti ti-user-plus"></i></button>';
         }
 
-        var eventCell = esc(label);
+        var eventCell = esc(item.message || label);
         if (count > 1) {
             eventCell += ' <span style="font-size:10px;background:rgba(255,255,255,.15);color:#b0bec5;padding:1px 5px;border-radius:3px;margin-left:4px;">' + count + 'x</span>';
         }
@@ -314,8 +345,8 @@ $show_closed    = (bool)($prefs['show_closed'] ?? 1);
         row += '<td class="text-muted small">' + eventCell + '</td>';
         row += '<td class="text-muted small">' + esc(item.content || '') + '</td>';
         row += '<td><div class="d-flex gap-1">'
-            + '<button class="btn btn-sm btn-outline-secondary notifier-toggle-read" title="' + eyeTitle + '"><i class="ti ' + eyeIcon + '"></i></button>'
-            + '<a href="' + esc(item.url) + '" class="btn btn-sm btn-outline-secondary" title="Abrir chamado"><i class="ti ti-external-link"></i></a>'
+            + '<button class="btn btn-sm btn-outline-secondary notifier-toggle-read" title="' + esc(eyeTitle) + '"><i class="ti ' + eyeIcon + '"></i></button>'
+            + '<a href="' + esc(item.url) + '" class="btn btn-sm btn-outline-secondary" title="' + esc(<?= json_encode(__('Open ticket', 'notifier'), JSON_HEX_TAG) ?>) + '"><i class="ti ti-external-link"></i></a>'
             + assignBtn + expandBtn
             + '</div></td>';
         row += '</tr>';
@@ -323,19 +354,19 @@ $show_closed    = (bool)($prefs['show_closed'] ?? 1);
     }
 
     function buildStatusBadge(status) {
-        var statusLabels = {1:'Novo',2:'Em andamento',3:'Planejado',4:'Pendente',5:'Resolvido',6:'Fechado'};
+        var statusLabels = <?= json_encode(Ticket::getAllStatusArray(), JSON_HEX_TAG) ?>;
         var statusColors = {1:'#1D9E75',2:'#378ADD',3:'#7F77DD',4:'#EF9F27',5:'#534AB7',6:'#888780'};
         var label = statusLabels[status] || '';
         var color = statusColors[status] || '#888780';
-        return label ? '<span style="background:' + color + '20;color:' + color + ';font-size:11px;font-weight:500;padding:2px 7px;border-radius:4px;white-space:nowrap;">' + label + '</span>' : '';
+        return label ? '<span style="background:' + color + '20;color:' + color + ';font-size:11px;font-weight:500;padding:2px 7px;border-radius:4px;white-space:nowrap;">' + esc(label) + '</span>' : '';
     }
 
     function buildPrioBadge(priority) {
-        var prioLabels = {1:'Muito baixa',2:'Baixa',3:'Média',4:'Alta',5:'Muito alta',6:'Crítica'};
+        var prioLabels = <?= json_encode($priority_names, JSON_HEX_TAG) ?>;
         var prioColors = {1:'#888780',2:'#1D9E75',3:'#378ADD',4:'#EF9F27',5:'#E24B4A',6:'#E24B4A'};
         var label = prioLabels[priority] || '';
         var color = prioColors[priority] || '#888780';
-        return label ? '<span style="background:' + color + '20;color:' + color + ';font-size:11px;font-weight:500;padding:2px 7px;border-radius:4px;white-space:nowrap;">' + label + '</span>' : '';
+        return label ? '<span style="background:' + color + '20;color:' + color + ';font-size:11px;font-weight:500;padding:2px 7px;border-radius:4px;white-space:nowrap;">' + esc(label) + '</span>' : '';
     }
 
     function attachRowHandlers(tbody, groups) {
@@ -351,23 +382,29 @@ $show_closed    = (bool)($prefs['show_closed'] ?? 1);
                 var itemtype = btn.dataset.itemtype;
                 btn.disabled = true;
                 btn.innerHTML = '<i class="ti ti-loader"></i>';
+                function restore() {
+                    btn.disabled = false;
+                    btn.innerHTML = '<i class="ti ti-user-plus"></i>';
+                }
                 getCsrf(function(token) {
-                    fetch(notifierBase + '/ajax/assignme.php', {
+                    return request(notifierBase + '/ajax/assignme.php', {
                         method: 'POST', credentials: 'same-origin',
                         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
                         body: 'items_id=' + itemsId + '&itemtype=' + itemtype + '&_glpi_csrf_token=' + token
-                    }).then(function(r) { return r.json(); }).then(function(data) {
+                    }).then(function(data) {
                         if (data.success) {
                             btn.innerHTML = '<i class="ti ti-check"></i>';
                             btn.classList.remove('btn-outline-success');
                             btn.classList.add('btn-success');
                             setTimeout(function() { load(); }, 800);
                         } else {
-                            btn.disabled = false;
-                            btn.innerHTML = '<i class="ti ti-user-plus"></i>';
-                            alert(data.message || 'Erro');
+                            restore();
+                            alert(data.message);
                         }
                     });
+                }).catch(function(e) {
+                    restore();
+                    showError(e);
                 });
             });
         });
@@ -387,7 +424,7 @@ $show_closed    = (bool)($prefs['show_closed'] ?? 1);
         var tbody = document.getElementById('notifier-tbody');
         if (!items || items.length === 0) {
             tbody.innerHTML = '<tr><td colspan="12" class="text-center text-muted py-4">'
-                + <?= json_encode(__('Sem notificações', 'notifier')) ?> + '</td></tr>';
+                + esc(<?= json_encode(__('No notifications', 'notifier'), JSON_HEX_TAG) ?>) + '</td></tr>';
             return;
         }
         var html = '';
@@ -404,8 +441,8 @@ $show_closed    = (bool)($prefs['show_closed'] ?? 1);
         var from  = (page-1)*perPage + 1;
         var to    = Math.min(page*perPage, total);
         label.textContent = total > 0
-            ? <?= json_encode(__('Exibindo', 'notifier')) ?> + ' ' + from + '-' + to + ' ' + <?= json_encode(__('de', 'notifier')) ?> + ' ' + total
-            : <?= json_encode(__('Sem notificações', 'notifier')) ?>;
+            ? <?= json_encode(__('Showing', 'notifier'), JSON_HEX_TAG) ?> + ' ' + from + '-' + to + ' ' + <?= json_encode(__('of', 'notifier'), JSON_HEX_TAG) ?> + ' ' + total
+            : <?= json_encode(__('No notifications', 'notifier'), JSON_HEX_TAG) ?>;
 
         var pag = document.getElementById('notifier-pagination');
         pag.innerHTML = '';
@@ -429,14 +466,15 @@ $show_closed    = (bool)($prefs['show_closed'] ?? 1);
     }
 
     function getCsrf(cb) {
-        fetch(csrfUrl).then(function(r){ return r.json(); }).then(function(d){ cb(d.token); });
+        return request(csrfUrl).then(function(d) { return cb(d.token); });
     }
 
     function toggleRead(id, isRead, row, btn) {
         // Negative ids are unassigned tickets without a stored row (same rule as the bell).
         if (id < 0) {
-            fetch(notifierBase + '/ajax/markreadreactive.php?tickets_id=' + (-id), { credentials: 'same-origin' })
-                .then(function() { load(); });
+            request(notifierBase + '/ajax/markreadreactive.php?tickets_id=' + (-id))
+                .then(load)
+                .catch(showError);
             return;
         }
         getCsrf(function(token) {
@@ -449,13 +487,13 @@ $show_closed    = (bool)($prefs['show_closed'] ?? 1);
             if (!isRead && ticketId) {
                 body += '&ticket_id=' + ticketId + '&itemtype=' + encodeURIComponent(row.dataset.itemtype);
             }
-            fetch(endpoint, {
+            return request(endpoint, {
                 method: 'POST',
                 credentials: 'same-origin',
                 headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
                 body: body
-            }).then(function() { load(); });
-        });
+            }).then(load);
+        }).catch(showError);
     }
 
     document.getElementById('notifier-tabs').addEventListener('click', function(e) {
@@ -487,24 +525,24 @@ $show_closed    = (bool)($prefs['show_closed'] ?? 1);
 
     document.getElementById('notifier-mark-all-read').addEventListener('click', function() {
         getCsrf(function(token) {
-            fetch(notifierBase + '/ajax/markallread.php', {
+            return request(notifierBase + '/ajax/markallread.php', {
                 method: 'POST',
                 credentials: 'same-origin',
                 headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
                 body: '_glpi_csrf_token=' + token + '&tab=' + encodeURIComponent(state.tab)
-            }).then(function() { load(); });
-        });
+            }).then(load);
+        }).catch(showError);
     });
 
     load();
 
-    // Auto-refresh every 30 seconds (same interval as the bell)
+    // Auto-refresh every 60 seconds (same interval as the bell)
     setInterval(function() {
         // Only refresh if page is visible
         if (!document.hidden) {
             load();
         }
-    }, 30000);
+    }, 60000);
 })();
 </script>
 

@@ -17,7 +17,7 @@ $status    = $_GET['type']     ?? ''; // 'type' param now filters by ticket_stat
 $period    = $_GET['period']   ?? '';
 $show_read = (int)($_GET['show_read'] ?? 0);
 $page      = max(1, (int)($_GET['page']     ?? 1));
-$per_page  = in_array((int)($_GET['per_page'] ?? 10), [10, 25, 50]) ? (int)$_GET['per_page'] : 10;
+$per_page  = in_array((int)($_GET['per_page'] ?? 0), [10, 25, 50], true) ? (int)$_GET['per_page'] : 10;
 
 $all_items = $show_read
     ? GlpiPlugin\Notifier\Notification::getForUserIncludingRead($users_id, 500)
@@ -26,6 +26,12 @@ $all_items = $show_read
 $can_see_others = GlpiPlugin\Notifier\Notification::canSeeOthers($users_id);
 $prefs          = GlpiPlugin\Notifier\Notification::getPreferences($users_id);
 $update_style   = $prefs['update_message_style'] ?? 'priority';
+
+// Same rule as the bell: resolved/closed rows are hidden when the preference is off.
+$all_items = array_filter($all_items, function($item) use ($prefs) {
+    $cat = $item['category'] ?? '';
+    return !in_array($cat, ['resolved', 'closed'], true) || (bool)($prefs['show_' . $cat] ?? 1);
+});
 
 // Badges: count unique tickets per tab (unread only, from ALL items)
 $byTab   = ['all' => 0, 'new' => 0, 'mine' => 0, 'team' => 0, 'other' => 0, 'resolved' => 0, 'closed' => 0];
@@ -105,7 +111,7 @@ function getEventContent(array $item): string {
     return '';
 }
 
-// Cache de metadados do ticket para não repetir queries
+// Item metadata cache, so the same item is not queried twice
 $ticketMeta = [];
 function getTicketMeta(string $type, int $id): array {
     global $DB, $ticketMeta;
@@ -176,10 +182,10 @@ foreach ($paged_keys as $key) {
 
 echo json_encode([
     'items'                => $response_items,
-    'total'                => $update_style === 'multiple' ? count($filtered) : $total_groups,
+    'total'                => $total_groups,
     'page'                 => $page,
     'per_page'             => $per_page,
-    'total_pages'          => $update_style === 'multiple' ? max(1, (int)ceil(count($filtered) / $per_page)) : $total_pages,
+    'total_pages'          => $total_pages,
     'unread_by_tab'        => $byTab,
     'can_see_others'       => $can_see_others,
     'show_resolved'        => (bool)($prefs['show_resolved'] ?? 1),

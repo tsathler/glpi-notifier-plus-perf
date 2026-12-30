@@ -62,7 +62,7 @@ Technicians only receive notifications for tickets in entities they have access 
 - Sound per queue
 - Message style: Priority / Combined / Multiple updates
 - Show/hide resolved and closed tickets
-- "Others" queue toggle (requires STEAL right)
+- "Others" queue toggle (requires the See all tickets right)
 
 ### Languages
 Português do Brasil, English, Français, Español, Nederlands

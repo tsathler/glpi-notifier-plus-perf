@@ -18,6 +18,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   checks the read right before showing item details.
 - Unassigned items are only announced to, and listed for, technicians whose
   profile can see them ("view all", or "view new tickets" for new tickets).
+- The bell and the page hide items sent because of a profile right that the
+  current profile no longer has.
+- The `ajax/mark*.php` endpoints refuse a plain GET: an image in a ticket could
+  mark the notifications of whoever opened it as read.
 
 ### Fixed
 - The "notify others" recipients and the "Others" tab used the STEAL right bit
@@ -31,6 +35,54 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   unassigned tickets.
 - Notifications page: priority labels were inverted.
 - Opening an assigned ticket no longer stores a false "New unassigned ticket".
+- Refusing a solution notifies again: GLPI does not fire a solution hook for it,
+  so nobody was told.
+- Groups: members of a parent group with recursive membership are notified for
+  its child groups, as in GLPI. Before, it was the other way round.
+- Private tasks and followups no longer notify requesters or requester groups.
+- "Mark all as read" in the bell works on the "Ended" tab and sends one request.
+- Notifications page: page count with the "multiple" message style.
+- Solved tickets without assignee no longer appear in the "New" tab.
+- "Item updated" no longer depends on who edited the item before.
+- Upgrading from the original plugin failed when `update_message_style` was missing.
+- Editing or completing a task, or editing a followup, is no longer announced as
+  a new one. On a task edit only a newly named technician or group is notified.
+- The group in charge of a task is notified.
+- "Mark all as read" no longer touches notifications of entities not on screen.
+- Removing a person or a group from an item keeps the notifications of whoever
+  is still an actor by another path.
+- Changing the e-mail options of an assignee is no longer a new assignment.
+- Deleting an approval request removes its "Validation requested" notification.
+- Actions by e-mail or automatic actions: authors no longer get their own
+  message, and the last editor is no longer skipped by mistake.
+- Two different messages about the same item within 60 seconds are both kept.
+- "Notify others" also works when the author is the only actor of the item.
+- Changes, problems and project tasks in the trash leave the bell.
+- The cleanup of old notifications runs regularly, and counts the days since the
+  ticket was closed or solved, not since the notification was created.
+- Turning on "show resolved/closed" no longer marks changes, problems or project
+  tasks with the same number as read.
+- Bell counters: they match the notifications page, include items of users who
+  cannot see all tickets, and a hidden tab is no longer kept selected. The last
+  tab used is remembered (it never was).
+- Sound: rings for notifications that arrive between two pages, once across
+  browser tabs, and turning it off takes effect without a reload.
+- Preferences: saving is blocked until they load, errors are shown, and options
+  hidden from the user keep their value.
+- Expired sessions and failed requests show a message on the notifications page,
+  and the bell resumes when the user comes back to the tab.
+- Late answers no longer replace the current list.
+- Notifications page: the "Event" column shows what happened, "Expand" appears
+  only when there is something to expand, and hidden resolved/closed items are
+  not listed or counted.
+- English, French, Spanish and Dutch users no longer see Portuguese texts.
+  Status and priority names come from GLPI.
+- The bell can be used with the keyboard, and items can be opened in a new tab.
+
+### Removed
+- GLPI 10 support: the minimum version is 11.0.0, as the README already said.
+- `js/` and `css/`, exact copies of the files in `public/`.
+- Unused methods, and the unused `unread` count in the `mark*.php` responses.
 
 ## [1.4.1] - 2026-11-18
 
